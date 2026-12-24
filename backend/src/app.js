@@ -153,19 +153,25 @@ function createApp(options = {}) {
   }
 
   async function finishRound(round, points, multiplier, jumped) {
-    const finished = await store.updateRound(round.id, {
+    // Encerramento atômico e idempotente: salto e consulta de queda podem
+    // chegar juntos, mas só o primeiro finaliza a rodada. O outro recebe
+    // o resultado já gravado, sem sobrescrever pontos nem contar de novo.
+    const finished = await store.finishRoundIfActive(round.id, {
       status: "finished",
       points,
       multiplier: Math.round(multiplier * 100) / 100,
       jumped,
       finishedAt: now(),
     });
+    if (!finished) return store.getRound(round.id);
     const account = await store.getAccountById(round.accountId);
     if (account) {
       await store.updateAccount(account.id, {
         roundsPlayed: (account.roundsPlayed || 0) + 1,
         bestPoints: Math.max(account.bestPoints || 0, points),
-        bestMultiplier: Math.max(account.bestMultiplier || 0, finished.multiplier),
+        bestMultiplier: jumped
+          ? Math.max(account.bestMultiplier || 0, finished.multiplier)
+          : account.bestMultiplier || 0,
       });
     }
     return finished;
@@ -408,18 +414,21 @@ function createApp(options = {}) {
 
       if (method === "POST" && path === "/api/rounds/jump") {
         const round = await store.getRound(String(body.roundId || ""));
-        if (!round || round.accountId !== account.id || round.status !== "active") {
-          return fail(res, 400, "invalid_round", "Rodada inválida ou já encerrada.", origin);
+        if (!round || round.accountId !== account.id) {
+          return fail(res, 400, "invalid_round", "Rodada inválida.", origin);
+        }
+        if (round.status !== "active") {
+          return send(res, 200, { ok: true, crashed: !round.jumped, round, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
         }
         const elapsedMs = now() - round.startedAt;
         if (elapsedMs >= round.durationMs) {
           const finished = await finishRound(round, 0, round.crashMultiplier, false);
-          return send(res, 200, { ok: true, crashed: true, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
         }
         const multiplier = Math.exp((elapsedMs / 1000) * round.speed);
         const points = Math.floor(multiplier * round.pointsPerX);
         const finished = await finishRound(round, points, multiplier, true);
-        return send(res, 200, { ok: true, crashed: false, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+        return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
       }
 
       if (method === "GET" && path === "/api/rounds/state") {
@@ -429,7 +438,13 @@ function createApp(options = {}) {
         }
         if (round.status === "active" && now() - round.startedAt >= round.durationMs) {
           const finished = await finishRound(round, 0, round.crashMultiplier, false);
-          return send(res, 200, { ok: true, status: "crashed", round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          if (!finished.jumped) {
+            return send(res, 200, { ok: true, status: "crashed", round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          }
+          return send(res, 200, { ok: true, status: "jumped", round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+        }
+        if (round.status === "finished") {
+          return send(res, 200, { ok: true, status: round.jumped ? "jumped" : "crashed", round, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
         }
         return send(res, 200, { ok: true, status: round.status, serverNow: now() }, origin);
       }

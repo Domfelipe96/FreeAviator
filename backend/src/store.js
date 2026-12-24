@@ -63,6 +63,12 @@ class MemoryStore {
     Object.assign(r, patch);
     return { ...r };
   }
+  async finishRoundIfActive(id, patch) {
+    const r = this.rounds.get(id);
+    if (!r || r.status !== "active") return null;
+    Object.assign(r, patch);
+    return { ...r };
+  }
   async listRounds(accountId, limit = 20) {
     return [...this.rounds.values()]
       .filter((r) => r.accountId === accountId && r.status === "finished")
@@ -168,6 +174,16 @@ class MongoStore {
     if (!oid) return null;
     await this.roundsCol.updateOne({ _id: oid }, { $set: patch });
     return this.getRound(id);
+  }
+  async finishRoundIfActive(id, patch) {
+    const oid = this.oid(id);
+    if (!oid) return null;
+    const result = await this.roundsCol.findOneAndUpdate(
+      { _id: oid, status: "active" },
+      { $set: patch },
+      { returnDocument: "after" },
+    );
+    return this.map(result);
   }
   async listRounds(accountId, limit = 20) {
     const docs = await this.roundsCol
