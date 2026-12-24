@@ -99,7 +99,7 @@ body {
   will-change: transform;
 }
 
-.oculto { display: none; }
+.oculto { display: none !important; }
 
 .chao {
   position: absolute;
