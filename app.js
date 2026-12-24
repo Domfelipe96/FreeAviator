@@ -1,158 +1,425 @@
 "use strict";
 
-// Versão pública do GitHub Pages: jogável sem cadastro, recorde local.
-// A versão completa, com conta, ranking online e gestor, valida tudo no servidor.
+// FreeAviator no GitHub Pages: somente com cadastro.
+// Conta, ranking, histórico, gestor e rodadas são validados no backend.
 
-const botao = document.getElementById("acao");
-const multiplicadorEl = document.getElementById("multiplicador");
-const estadoEl = document.getElementById("estado");
-const aviaoEl = document.getElementById("aviao");
-const paraquedistaEl = document.getElementById("paraquedista");
-const recordeEl = document.getElementById("recorde");
-const historicoEl = document.getElementById("historico");
+const config = window.FREEAVIATOR_CONFIG || {};
+const API_URL = String(config.API_URL || "").replace(/\/$/, "");
+const API_CONFIGURED = config.API_CONFIGURED === true && API_URL.startsWith("https://");
+const TOKEN_KEY = "freeaviator-session-token";
 
-const CHAVE_RECORDE = "freeaviator-recorde";
-const CHAVE_HISTORICO = "freeaviator-historico";
-const PONTOS_POR_X = 100;
-const VELOCIDADE = 0.16; // voo lento: 2,00x por volta de 4,3 segundos
-
+const $ = (id) => document.getElementById(id);
+const avisoApi = $("avisoApi");
+const mensagem = $("mensagem");
+let token = localStorage.getItem(TOKEN_KEY) || "";
+let estado = null;
 let voando = false;
-let inicio = 0;
-let quedaEm = 0;
+let rodadaId = null;
+let inicioLocal = 0;
+let velocidade = 0.16;
+let pontosPorX = 100;
 let animacao = 0;
-let historico = lerHistorico();
+let consultaQueda = 0;
+let rankingAmigos = false;
 
-function lerHistorico() {
-  try {
-    const dados = JSON.parse(localStorage.getItem(CHAVE_HISTORICO) || "[]");
-    return Array.isArray(dados) ? dados.slice(0, 8) : [];
-  } catch {
-    return [];
+function mostrarMensagem(texto, erro = true) {
+  mensagem.textContent = texto;
+  mensagem.classList.toggle("oculto", !texto);
+  mensagem.classList.toggle("sucesso", !erro);
+}
+
+async function api(path, options = {}) {
+  if (!API_CONFIGURED) {
+    throw new Error("O cadastro está sendo ativado. Volte em breve para criar sua conta e jogar.");
   }
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: options.method || "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new Error("Não foi possível falar com o servidor do jogo. Tente novamente em instantes.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.message || "Algo deu errado. Tente novamente.");
+  }
+  return data;
 }
 
-function recorde() {
-  return Number(localStorage.getItem(CHAVE_RECORDE) || 0);
+function formatarMultiplicador(valor) {
+  return `${Number(valor).toFixed(2).replace(".", ",")}x`;
 }
 
-function mostrarRecorde() {
-  recordeEl.textContent = `${recorde()} pontos`;
+function aplicarEstado(data) {
+  if (data.token) {
+    token = data.token;
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+  if (data.me) estado = data;
+  if (!estado) return;
+  $("autenticacao").classList.add("oculto");
+  $("jogo").classList.remove("oculto");
+  $("recordeCaixa").classList.remove("oculto");
+  $("jogadorNome").textContent = estado.me.role === "manager"
+    ? `${estado.me.nickname} · Gestor`
+    : estado.me.nickname;
+  $("recorde").textContent = `${estado.me.bestPoints} pontos`;
+  pontosPorX = estado.settings.pointsPerX;
+  $("regraPontos").textContent =
+    `1,00x = ${pontosPorX} pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.`;
+  if (estado.settings.maintenance) {
+    $("estado").textContent = estado.settings.maintenanceMessage || "Jogo pausado para manutenção.";
+  }
+  const podeGestao = estado.me.role === "manager" || estado.me.canActivateManager;
+  $("abaGestao").classList.toggle("oculto", !podeGestao);
+  $("ativarGestorCaixa").classList.toggle("oculto", estado.me.role === "manager");
+  $("configuracoesGestor").classList.toggle("oculto", estado.me.role !== "manager");
+  renderHistorico();
+  renderRanking();
+  if (estado.me.role === "manager") carregarGestao().catch(() => {});
 }
 
-function mostrarHistorico() {
-  historicoEl.replaceChildren();
-  if (!historico.length) {
+function renderHistorico() {
+  const lista = $("historico");
+  lista.replaceChildren();
+  if (!estado.history.length) {
     const item = document.createElement("li");
     item.textContent = "Nenhuma rodada ainda. Boa decolagem!";
-    historicoEl.append(item);
+    lista.append(item);
     return;
   }
-  for (const rodada of historico) {
+  for (const rodada of estado.history) {
     const item = document.createElement("li");
-    item.textContent = rodada.pontos > 0
-      ? `Pulou em ${rodada.multiplicador.toFixed(2).replace(".", ",")}x e garantiu ${rodada.pontos} pontos.`
-      : `O avião caiu em ${rodada.multiplicador.toFixed(2).replace(".", ",")}x sem salto: 0 pontos.`;
-    historicoEl.append(item);
+    item.textContent = rodada.jumped
+      ? `Pulou em ${formatarMultiplicador(rodada.multiplier)} e garantiu ${rodada.points} pontos.`
+      : `O avião caiu em ${formatarMultiplicador(rodada.multiplier)} sem salto: 0 pontos.`;
+    lista.append(item);
   }
 }
 
-function sortearQueda() {
-  // Quedas menos frequentes: distribuição deslocada para multiplicadores
-  // maiores, com poucas quedas muito baixas e ainda assim variação.
-  const aleatorio = Math.max(Math.random(), 0.0001);
-  const multiplicadorQueda = 1.18 + Math.pow(-Math.log(1 - aleatorio), 1.35) * 1.9;
-  return Math.log(multiplicadorQueda) / VELOCIDADE;
+function renderRanking() {
+  const lista = $("ranking");
+  lista.replaceChildren();
+  const itens = estado.ranking.filter((item) => !rankingAmigos || item.isFriend || item.isMe);
+  if (!itens.length) {
+    const item = document.createElement("li");
+    item.textContent = rankingAmigos ? "Marque amigos com a estrela para ver o ranking entre amigos." : "Ninguém pontuou ainda.";
+    lista.append(item);
+    return;
+  }
+  for (const jogador of itens) {
+    const item = document.createElement("li");
+    const texto = document.createElement("span");
+    texto.textContent = `${jogador.nickname}${jogador.isMe ? " (você)" : ""} — ${jogador.bestPoints} pontos (${formatarMultiplicador(jogador.bestMultiplier)})`;
+    item.append(texto);
+    if (!jogador.isMe) {
+      const estrela = document.createElement("button");
+      estrela.type = "button";
+      estrela.className = "estrela";
+      estrela.textContent = jogador.isFriend ? "★" : "☆";
+      estrela.setAttribute("aria-label", `${jogador.isFriend ? "Desmarcar" : "Marcar"} ${jogador.nickname} como amigo`);
+      estrela.addEventListener("click", async () => {
+        try {
+          aplicarEstado(await api("/api/friends/toggle", {
+            method: "POST",
+            body: { nickname: jogador.nickname },
+          }));
+        } catch (error) { mostrarMensagem(error.message); }
+      });
+      item.append(estrela);
+    }
+    lista.append(item);
+  }
 }
 
-function multiplicadorAtual(agora) {
-  return Math.exp(((agora - inicio) / 1000) * VELOCIDADE);
+async function carregarGestao() {
+  const data = await api("/api/manager/overview");
+  $("configVelocidade").value = data.settings.speed;
+  $("configQuedas").value = data.settings.crashFrequency;
+  $("configPontos").value = data.settings.pointsPerX;
+  $("configManutencao").checked = data.settings.maintenance;
+  $("configMensagem").value = data.settings.maintenanceMessage || "";
+  $("statusRecuperacao").textContent = data.recoveryAvailable
+    ? "Recuperação de senha por e-mail: ativa."
+    : "Recuperação de senha por e-mail: aguardando configuração da Brevo no servidor.";
+  const caixa = $("listaContas");
+  caixa.replaceChildren();
+  for (const conta of data.accounts) {
+    const linha = document.createElement("p");
+    linha.textContent = `${conta.nickname} · ${conta.email} · ${conta.role === "manager" ? "Gestor" : "Jogador"} · recorde ${conta.bestPoints} · ${conta.roundsPlayed} rodadas`;
+    caixa.append(linha);
+  }
 }
+
+function mostrarAuth(qual) {
+  for (const id of ["formEntrar", "formCriar", "formRecuperar", "formNovaSenha"]) {
+    $(id).classList.toggle("oculto", id !== qual);
+  }
+  document.querySelectorAll("[data-auth-tab]").forEach((aba) => {
+    aba.classList.toggle("ativa",
+      (aba.dataset.authTab === "entrar" && qual === "formEntrar") ||
+      (aba.dataset.authTab === "criar" && qual === "formCriar"));
+  });
+}
+
+document.querySelectorAll("[data-auth-tab]").forEach((aba) => {
+  aba.addEventListener("click", () => mostrarAuth(aba.dataset.authTab === "criar" ? "formCriar" : "formEntrar"));
+});
+document.querySelectorAll(".mostrarSenha").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    const campo = $(botao.dataset.target);
+    campo.type = campo.type === "password" ? "text" : "password";
+    botao.textContent = campo.type === "password" ? "Mostrar" : "Ocultar";
+  });
+});
+$("abrirRecuperacao").addEventListener("click", () => mostrarAuth("formRecuperar"));
+document.querySelectorAll(".voltarEntrar").forEach((botao) =>
+  botao.addEventListener("click", () => mostrarAuth("formEntrar")));
+
+async function enviarFormulario(event, acao) {
+  event.preventDefault();
+  mostrarMensagem("");
+  try { await acao(); } catch (error) { mostrarMensagem(error.message); }
+}
+
+$("formEntrar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  aplicarEstado(await api("/api/login", {
+    method: "POST",
+    body: { email: $("entrarEmail").value, password: $("entrarSenha").value },
+  }));
+  mostrarMensagem(`Bem-vindo de volta, ${estado.me.nickname}!`, false);
+}));
+
+$("formCriar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  if ($("criarSenha").value !== $("criarSenhaConfirmacao").value) {
+    throw new Error("As senhas não conferem.");
+  }
+  aplicarEstado(await api("/api/register", {
+    method: "POST",
+    body: {
+      nickname: $("criarApelido").value,
+      email: $("criarEmail").value,
+      password: $("criarSenha").value,
+    },
+  }));
+  mostrarMensagem(`Conta criada. Boa decolagem, ${estado.me.nickname}!`, false);
+}));
+
+let emailRecuperacao = "";
+$("formRecuperar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  emailRecuperacao = $("recuperarEmail").value;
+  const data = await api("/api/password-reset/request", {
+    method: "POST",
+    body: { email: emailRecuperacao },
+  });
+  mostrarAuth("formNovaSenha");
+  mostrarMensagem(data.message, false);
+}));
+
+$("formNovaSenha").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  if ($("novaSenha").value !== $("novaSenhaConfirmacao").value) {
+    throw new Error("As senhas não conferem.");
+  }
+  const data = await api("/api/password-reset/confirm", {
+    method: "POST",
+    body: {
+      email: emailRecuperacao,
+      code: $("codigoRecuperacao").value,
+      password: $("novaSenha").value,
+    },
+  });
+  mostrarAuth("formEntrar");
+  mostrarMensagem(data.message, false);
+}));
+
+document.querySelectorAll("[data-tab]").forEach((aba) => {
+  aba.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((item) =>
+      item.classList.toggle("ativa", item === aba));
+    $("painelJogar").classList.toggle("oculto", aba.dataset.tab !== "jogar");
+    $("painelRanking").classList.toggle("oculto", aba.dataset.tab !== "ranking");
+    $("painelGestao").classList.toggle("oculto", aba.dataset.tab !== "gestao");
+  });
+});
+
+$("rankingGeralBtn").addEventListener("click", () => {
+  rankingAmigos = false;
+  $("rankingGeralBtn").classList.add("ativa");
+  $("rankingAmigosBtn").classList.remove("ativa");
+  renderRanking();
+});
+$("rankingAmigosBtn").addEventListener("click", () => {
+  rankingAmigos = true;
+  $("rankingAmigosBtn").classList.add("ativa");
+  $("rankingGeralBtn").classList.remove("ativa");
+  renderRanking();
+});
+
+$("sair").addEventListener("click", async () => {
+  try { await api("/api/logout", { method: "POST", body: {} }); } catch { /* sessão local sai de qualquer forma */ }
+  token = "";
+  estado = null;
+  localStorage.removeItem(TOKEN_KEY);
+  $("jogo").classList.add("oculto");
+  $("recordeCaixa").classList.add("oculto");
+  $("autenticacao").classList.remove("oculto");
+  mostrarAuth("formEntrar");
+});
+
+$("formAtivarGestor").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  aplicarEstado(await api("/api/manager/activate", {
+    method: "POST",
+    body: { activationCode: $("codigoAtivacao").value },
+  }));
+  mostrarMensagem("Acesso de gestor ativado.", false);
+}));
+
+$("formConfiguracoes").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  await api("/api/manager/settings", {
+    method: "POST",
+    body: {
+      speed: $("configVelocidade").value,
+      crashFrequency: $("configQuedas").value,
+      pointsPerX: Number($("configPontos").value),
+      maintenance: $("configManutencao").checked,
+      maintenanceMessage: $("configMensagem").value,
+    },
+  });
+  aplicarEstado(await api("/api/state"));
+  mostrarMensagem("Configurações salvas para as próximas rodadas.", false);
+}));
+
+$("formZerar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  const data = await api("/api/manager/reset-ranking", {
+    method: "POST",
+    body: { confirmation: $("confirmacaoZerar").value },
+  });
+  aplicarEstado(await api("/api/state"));
+  mostrarMensagem(data.message, false);
+}));
 
 function desenharAviao(multiplicador) {
-  const progresso = Math.min(Math.log(multiplicador) / Math.log(14), 1);
+  const progresso = Math.min(Math.log(Math.max(multiplicador, 1)) / Math.log(14), 1);
   const x = progresso * Math.min(window.innerWidth * 0.48, 420);
   const y = -progresso * 150 + Math.sin(performance.now() / 280) * 5;
-  aviaoEl.style.transform = `translate(${x}px, ${y}px) rotate(${-progresso * 10}deg)`;
-}
-
-function encerrarRodada(pontos, multiplicador, pulou) {
-  voando = false;
-  cancelAnimationFrame(animacao);
-  botao.textContent = "Decolar de novo";
-  botao.classList.remove("pular");
-  multiplicadorEl.textContent = `${pontos} pontos`;
-  estadoEl.textContent = pulou
-    ? `Você pulou em ${multiplicador.toFixed(2).replace(".", ",")}x e garantiu ${pontos} pontos.`
-    : `O avião caiu em ${multiplicador.toFixed(2).replace(".", ",")}x. Rodada de 0 pontos, recorde mantido.`;
-
-  historico = [{ pontos, multiplicador }, ...historico].slice(0, 8);
-  localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(historico));
-  if (pontos > recorde()) localStorage.setItem(CHAVE_RECORDE, String(pontos));
-  mostrarRecorde();
-  mostrarHistorico();
+  $("aviao").style.transform = `translate(${x}px, ${y}px) rotate(${-progresso * 10}deg)`;
 }
 
 function animarSalto() {
-  const ceu = aviaoEl.parentElement.getBoundingClientRect();
-  const aviao = aviaoEl.getBoundingClientRect();
-  paraquedistaEl.classList.remove("oculto");
+  const paraquedista = $("paraquedista");
+  const ceu = $("aviao").parentElement.getBoundingClientRect();
+  const aviao = $("aviao").getBoundingClientRect();
+  paraquedista.classList.remove("oculto");
   const xInicial = aviao.left - ceu.left + aviao.width * 0.35;
   const yInicial = aviao.top - ceu.top + 10;
   const comeco = performance.now();
-
   function passo(agora) {
     const segundos = (agora - comeco) / 1000;
-    const descida = Math.min(segundos * 95, ceu.height - yInicial - 190);
+    const descida = Math.min(segundos * 95, Math.max(ceu.height - yInicial - 190, 0));
     const balanco = Math.sin(segundos * 2.4) * 18;
-    paraquedistaEl.style.transform =
+    paraquedista.style.transform =
       `translate(${xInicial + balanco}px, ${yInicial + descida}px) rotate(${Math.sin(segundos * 2.4) * 5}deg)`;
     if (segundos < 3.2) requestAnimationFrame(passo);
   }
   requestAnimationFrame(passo);
 }
 
+function encerrarNaTela(data) {
+  voando = false;
+  rodadaId = null;
+  cancelAnimationFrame(animacao);
+  clearInterval(consultaQueda);
+  const botao = $("acao");
+  botao.textContent = "Decolar de novo";
+  botao.classList.remove("pular");
+  botao.disabled = false;
+  if (data.round) {
+    $("multiplicador").textContent = `${data.round.points} pontos`;
+    $("estado").textContent = data.crashed || data.status === "crashed"
+      ? `O avião caiu em ${formatarMultiplicador(data.round.multiplier)}. Rodada de 0 pontos, recorde mantido.`
+      : `Você pulou em ${formatarMultiplicador(data.round.multiplier)} e garantiu ${data.round.points} pontos.`;
+  }
+  aplicarEstado(data);
+}
+
 function quadro(agora) {
   if (!voando) return;
-  const segundos = (agora - inicio) / 1000;
-  const multiplicador = multiplicadorAtual(agora);
-  const pontos = Math.floor(multiplicador * PONTOS_POR_X);
-  multiplicadorEl.textContent = `${multiplicador.toFixed(2).replace(".", ",")}x · ${pontos} pontos`;
-  botao.textContent = `Pular e garantir ${pontos} pontos`;
+  const multiplicador = Math.exp(((agora - inicioLocal) / 1000) * velocidade);
+  const pontos = Math.floor(multiplicador * pontosPorX);
+  $("multiplicador").textContent = `${formatarMultiplicador(multiplicador)} · ${pontos} pontos`;
+  $("acao").textContent = `Pular e garantir ${pontos} pontos`;
   desenharAviao(multiplicador);
-
-  if (segundos >= quedaEm) {
-    aviaoEl.style.transform += " rotate(38deg) translateY(90px)";
-    encerrarRodada(0, Math.exp(quedaEm * VELOCIDADE), false);
-    return;
-  }
   animacao = requestAnimationFrame(quadro);
 }
 
-function decolar() {
+async function decolar() {
+  const data = await api("/api/rounds/start", { method: "POST", body: {} });
+  rodadaId = data.roundId;
+  velocidade = data.speed;
+  pontosPorX = data.pointsPerX;
+  inicioLocal = performance.now();
   voando = true;
-  inicio = performance.now();
-  quedaEm = sortearQueda();
-  paraquedistaEl.classList.add("oculto");
-  aviaoEl.style.transform = "";
-  botao.classList.add("pular");
-  estadoEl.textContent = "Voando... pule de paraquedas antes da queda!";
+  $("paraquedista").classList.add("oculto");
+  $("aviao").style.transform = "";
+  $("acao").classList.add("pular");
+  $("estado").textContent = "Voando... pule de paraquedas antes da queda!";
   animacao = requestAnimationFrame(quadro);
+  consultaQueda = setInterval(async () => {
+    if (!voando || !rodadaId) return;
+    try {
+      const estadoRodada = await api(`/api/rounds/state?roundId=${encodeURIComponent(rodadaId)}`);
+      if (estadoRodada.status === "crashed") {
+        $("aviao").style.transform += " rotate(38deg) translateY(90px)";
+        encerrarNaTela(estadoRodada);
+      }
+    } catch { /* a próxima consulta tenta de novo */ }
+  }, 600);
 }
 
-function pular() {
-  const agora = performance.now();
-  const segundos = (agora - inicio) / 1000;
-  if (segundos >= quedaEm) {
-    encerrarRodada(0, Math.exp(quedaEm * VELOCIDADE), false);
+async function pular() {
+  const data = await api("/api/rounds/jump", { method: "POST", body: { roundId: rodadaId } });
+  if (!data.crashed) {
+    animarSalto();
+    desenharAviao(8);
+  }
+  encerrarNaTela(data);
+}
+
+$("acao").addEventListener("click", async () => {
+  mostrarMensagem("");
+  $("acao").disabled = true;
+  try {
+    if (voando) await pular(); else await decolar();
+    if (voando) $("acao").disabled = false;
+  } catch (error) {
+    $("acao").disabled = false;
+    mostrarMensagem(error.message);
+  }
+});
+
+async function iniciar() {
+  if (!API_CONFIGURED) {
+    avisoApi.textContent =
+      "Cadastro sendo ativado: o servidor do jogo ainda está sendo ligado. " +
+      "Por enquanto não dá para jogar sem cadastro — volte em breve para criar sua conta.";
+    avisoApi.classList.remove("oculto");
+    document.querySelectorAll("#autenticacao button, #autenticacao input")
+      .forEach((elemento) => { elemento.disabled = true; });
     return;
   }
-  const multiplicador = multiplicadorAtual(agora);
-  const pontos = Math.floor(multiplicador * PONTOS_POR_X);
-  animarSalto();
-  desenharAviao(Math.min(multiplicador * 2.2, 14));
-  encerrarRodada(pontos, multiplicador, true);
+  if (!token) return;
+  try {
+    aplicarEstado(await api("/api/state"));
+  } catch {
+    token = "";
+    localStorage.removeItem(TOKEN_KEY);
+  }
 }
 
-botao.addEventListener("click", () => (voando ? pular() : decolar()));
-mostrarRecorde();
-mostrarHistorico();
+iniciar();

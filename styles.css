@@ -148,3 +148,66 @@ footer a { color: #ffd166; }
 @media (prefers-reduced-motion: reduce) {
   .aviao { transition: none; }
 }
+
+.aviso, .mensagem {
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #ffd166;
+  background: #2b2103;
+  color: #ffe8a3;
+}
+.mensagem { border-color: #ef233c; background: #2b050d; color: #ffb3c1; }
+.mensagem.sucesso { border-color: #06d6a0; background: #03291f; color: #a7f3d0; }
+
+.abas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.aba {
+  padding: 10px 16px;
+  border: 1px solid #343a40;
+  border-radius: 999px;
+  background: #101010;
+  color: #f8f9fa;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aba.ativa { background: #d90429; border-color: #d90429; }
+.aba.sair { margin-left: auto; }
+
+.formulario { display: grid; gap: 14px; }
+.formulario label { display: grid; gap: 6px; font-weight: 700; }
+.formulario input, .formulario select {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #495057;
+  border-radius: 12px;
+  background: #050505;
+  color: #f8f9fa;
+  font-size: 1rem;
+}
+.formulario input:disabled, .formulario button:disabled { opacity: .55; cursor: not-allowed; }
+.formulario .acao { margin: 0; }
+.formulario .check { display: flex; align-items: center; gap: 10px; }
+.formulario .check input { width: auto; }
+.senhaLinha { display: flex; gap: 8px; }
+.mostrarSenha, .linkBotao {
+  border: 1px solid #495057;
+  border-radius: 12px;
+  background: #1a1a1a;
+  color: #ffd166;
+  padding: 10px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.linkBotao { justify-self: center; border: 0; background: transparent; }
+.acao.perigo { background: #7f1d1d; }
+
+.ranking { display: grid; gap: 10px; padding-left: 24px; }
+.ranking li { padding: 10px 12px; border: 1px solid #343a40; border-radius: 12px; background: #050505; }
+.estrela {
+  float: right;
+  border: 0;
+  background: transparent;
+  color: #ffd166;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+.contas p { padding: 9px 0; border-bottom: 1px solid #343a40; overflow-wrap: anywhere; }
