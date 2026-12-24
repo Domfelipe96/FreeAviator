@@ -34,7 +34,12 @@ até 7 dias.
   transacional (Brevo), com chave separada deste projeto, resposta genérica
   sem revelar se o e-mail tem cadastro e limite de tentativas.
 - Acesso de gestor restrito à conta do dono, validado no servidor em toda
-  função de configuração; cadastro comum nunca nasce gestor.
+  função de configuração; cadastro comum nunca nasce gestor. A ativação
+  exige ainda um código longo guardado só como variável secreta no Render,
+  que deve ser apagado ou rotacionado depois do uso.
+- Backend com CORS restrito à origem do GitHub Pages, limite de tamanho de
+  corpo, limite de tentativas em login/cadastro/recuperação, headers de
+  segurança e erros genéricos sem detalhes internos.
 - Regras do jogo validadas no servidor: queda sorteada sem revelar o
   momento ao cliente e salto conferido pelo tempo da rodada.
 - Jogo 100% gratuito, somente pontos para ranking: sem dinheiro, sem

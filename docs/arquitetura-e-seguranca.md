@@ -1,16 +1,46 @@
 # Arquitetura e segurança
 
-## Onde o jogo roda hoje
+## Onde o jogo roda
 
-A versão pública jogável roda no GitHub Pages, publicada direto da `main`
-deste repositório, sem cadastro e com recorde salvo no aparelho:
-https://domfelipe96.github.io/FreeAviator/
+Padrão Leaf Tech, em planos gratuitos:
 
-A versão completa vive no espaço FreeAviator do Muse, com abas Jogar,
-Ranking, Projeto e Gestão. As contas, o ranking online, o histórico e as
-rodadas ficam no banco de dados do próprio espaço, sem misturar com os
-bancos dos outros projetos (MongoDB da Leaf Tech e PostgreSQL do Football
-Predict). Nenhum segredo da versão completa fica neste repositório.
+- **Frontend:** GitHub Pages, publicado direto da `main` deste repositório,
+  em https://domfelipe96.github.io/FreeAviator/. Abre em Entrar/Criar
+  conta; somente quem tem cadastro joga. A URL da API fica em `config.js`.
+- **Backend:** `backend/` em Node, pronto para um serviço web no Render
+  (start `npm start`, porta pela variável `PORT`, health em `/api/health`).
+  Única dependência externa: o driver oficial do MongoDB, necessário para
+  falar com o Atlas; HTTP, hash de senha, tokens e chamadas à Brevo usam a
+  biblioteca padrão do Node.
+- **Banco:** MongoDB Atlas próprio do FreeAviator (banco `freeaviator`),
+  sem misturar com a Leaf Tech ou o Football Predict. A conexão vem só da
+  variável secreta `MONGODB_URI` no Render.
+- **E-mail:** Brevo via HTTPS para o código de recuperação, com chave
+  separada deste projeto somente em variável secreta do Render.
+
+Enquanto o backend não estiver provisionado, `config.js` mantém
+`API_CONFIGURED: false` e a página mostra que o cadastro está sendo
+ativado, sem permitir jogar sem conta. Ao provisionar, confirmar o nome do
+serviço, ajustar `API_URL` se necessário e virar a chave para `true`.
+
+### Variáveis do Render (somente nomes)
+
+`PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`,
+`FREEAVIATOR_BREVO_API_KEY`, `FREEAVIATOR_BREVO_SENDER_EMAIL` e
+`FREEAVIATOR_MANAGER_ACTIVATION_CODE`. Valores reais nunca entram neste
+repositório; ver `.env.example`.
+
+### Ativação do gestor
+
+1. Felipe cria a conta dele no jogo com o e-mail de gestão.
+2. Um código longo e aleatório é guardado só na variável secreta
+   `FREEAVIATOR_MANAGER_ACTIVATION_CODE` no Render.
+3. Logado nessa conta, ele informa o código na aba Gestão; o servidor só
+   ativa se o e-mail for o do dono e o código conferir.
+4. Depois da ativação, apagar ou rotacionar a variável no Render.
+
+Cadastro público nunca nasce gestor e conta comum não acessa nenhuma
+função de gestão, nem chamando a API diretamente.
 
 ## Contas e acesso
 
@@ -25,9 +55,9 @@ Predict). Nenhum segredo da versão completa fica neste repositório.
   configuração secreta do servidor. Código só como hash, validade de 30
   minutos, uso único, limite de tentativas e sessões antigas invalidadas
   após a troca.
-- Acesso de gestor restrito à conta do dono, com ativação confirmada pelo
-  dono do espaço e validação no servidor em toda função de configuração.
-  Cadastro comum nunca nasce gestor.
+- Acesso de gestor restrito à conta do dono, com ativação por código
+  secreto do servidor e validação no servidor em toda função de
+  configuração. Cadastro comum nunca nasce gestor.
 
 ## Regras validadas no servidor
 

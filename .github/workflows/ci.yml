@@ -25,7 +25,7 @@ jobs:
         run: |
           for arquivo in README.md SECURITY.md CONTRIBUTING.md .env.example \
             .github/CODEOWNERS docs/regras-do-jogo.md \
-            docs/arquitetura-e-seguranca.md index.html styles.css app.js favicon.svg; do
+            docs/arquitetura-e-seguranca.md index.html styles.css app.js config.js favicon.svg backend/package.json backend/package-lock.json backend/src/server.js; do
             test -f "$arquivo" || { echo "Falta $arquivo"; exit 1; }
           done
 
@@ -36,11 +36,24 @@ jobs:
             exit 1
           fi
           if grep -RInE '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9_./+=-]{16,}' \
-              --exclude-dir=.git --exclude=ci.yml .; then
+              --exclude-dir=.git --exclude-dir=node_modules --exclude=ci.yml --exclude=package-lock.json --exclude-dir=test .; then
             echo "Possível segredo no código. Remova e rotacione a credencial."
             exit 1
           fi
           echo "Nenhum segredo evidente encontrado."
 
-      - name: Conferir a sintaxe do jogo
-        run: node --check app.js
+      - name: Conferir a sintaxe do jogo e do backend
+        run: |
+          node --check app.js
+          node --check config.js
+          node --check backend/src/app.js
+          node --check backend/src/store.js
+          node --check backend/src/security.js
+          node --check backend/src/server.js
+
+      - name: Testes e auditoria do backend
+        working-directory: backend
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm audit --audit-level=high

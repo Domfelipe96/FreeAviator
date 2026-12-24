@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "mongodb": "^6.17.0"
+  },
+  "description": "Backend do FreeAviator: contas, ranking e rodadas validadas no servidor",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "freeaviator-backend",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/app.test.js"
+  },
+  "type": "commonjs",
+  "version": "1.0.0"
+}

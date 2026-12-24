@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="FreeAviator: jogo gratuito estilo aviator, só pontos para ranking, sem dinheiro e sem prêmios. Decole, pule de paraquedas antes da queda e garanta seus pontos.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://freeaviator-api.onrender.com; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="FreeAviator: jogo gratuito estilo aviator, só pontos para ranking, sem dinheiro e sem prêmios. Crie sua conta, decole e pule de paraquedas antes da queda.">
   <meta name="theme-color" content="#050505">
   <meta property="og:title" content="FreeAviator — jogo gratuito de pontos">
-  <meta property="og:description" content="Decole, pule de paraquedas antes da queda e garanta seus pontos. 100% gratuito, sem dinheiro e sem prêmios.">
+  <meta property="og:description" content="Crie sua conta, decole, pule de paraquedas antes da queda e garanta seus pontos. 100% gratuito, sem dinheiro e sem prêmios.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://domfelipe96.github.io/FreeAviator/">
   <title>FreeAviator — jogo gratuito de pontos</title>
@@ -24,18 +24,77 @@
           <p>Jogo 100% gratuito · só pontos · sem dinheiro e sem prêmios</p>
         </div>
       </div>
-      <div class="recorde" aria-live="polite">
-        <span>Recorde neste aparelho</span>
+      <div class="recorde oculto" id="recordeCaixa" aria-live="polite">
+        <span id="jogadorNome">Recorde</span>
         <strong id="recorde">0 pontos</strong>
       </div>
     </header>
 
-    <section class="ceu" aria-label="Área do jogo">
-      <div class="estrelas" aria-hidden="true"></div>
-      <p class="multiplicador" id="multiplicador">0 pontos</p>
-      <p class="estado" id="estado">Aperte Decolar para começar a rodada.</p>
+    <p id="avisoApi" class="aviso oculto" role="status"></p>
+    <p id="mensagem" class="mensagem oculto" role="alert"></p>
 
-      <svg id="aviao" class="aviao" viewBox="0 0 220 90" role="img" aria-label="Aviãozinho vermelho">
+    <section id="autenticacao" class="cartao">
+      <div class="abas" role="tablist" aria-label="Entrar ou criar conta">
+        <button type="button" class="aba ativa" data-auth-tab="entrar">Entrar</button>
+        <button type="button" class="aba" data-auth-tab="criar">Criar conta</button>
+      </div>
+
+      <form id="formEntrar" class="formulario">
+        <label>E-mail <input id="entrarEmail" type="email" autocomplete="email" required></label>
+        <label>Senha
+          <span class="senhaLinha"><input id="entrarSenha" type="password" autocomplete="current-password" required>
+          <button type="button" class="mostrarSenha" data-target="entrarSenha">Mostrar</button></span>
+        </label>
+        <button class="acao" type="submit">Entrar e jogar</button>
+        <button type="button" class="linkBotao" id="abrirRecuperacao">Esqueci minha senha</button>
+      </form>
+
+      <form id="formCriar" class="formulario oculto">
+        <label>Apelido para o ranking <input id="criarApelido" maxlength="24" autocomplete="nickname" required></label>
+        <label>E-mail <input id="criarEmail" type="email" autocomplete="email" required></label>
+        <label>Senha
+          <span class="senhaLinha"><input id="criarSenha" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="button" class="mostrarSenha" data-target="criarSenha">Mostrar</button></span>
+        </label>
+        <label>Confirmar senha <input id="criarSenhaConfirmacao" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="acao" type="submit">Criar conta e jogar</button>
+      </form>
+
+      <form id="formRecuperar" class="formulario oculto">
+        <h2>Recuperar senha</h2>
+        <label>E-mail da conta <input id="recuperarEmail" type="email" autocomplete="email" required></label>
+        <button class="acao" type="submit">Enviar código por e-mail</button>
+        <button type="button" class="linkBotao voltarEntrar">Voltar para entrar</button>
+      </form>
+
+      <form id="formNovaSenha" class="formulario oculto">
+        <h2>Nova senha</h2>
+        <label>Código de 6 dígitos <input id="codigoRecuperacao" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+        <label>Nova senha
+          <span class="senhaLinha"><input id="novaSenha" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="button" class="mostrarSenha" data-target="novaSenha">Mostrar</button></span>
+        </label>
+        <label>Confirmar nova senha <input id="novaSenhaConfirmacao" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="acao" type="submit">Redefinir senha</button>
+        <button type="button" class="linkBotao voltarEntrar">Voltar para entrar</button>
+      </form>
+      <p class="ajuda">Somente quem tem cadastro joga. Sua senha nunca fica guardada neste aparelho.</p>
+    </section>
+
+    <section id="jogo" class="oculto">
+      <nav class="abas" aria-label="Áreas do jogo">
+        <button type="button" class="aba ativa" data-tab="jogar">Jogar</button>
+        <button type="button" class="aba" data-tab="ranking">Ranking</button>
+        <button type="button" class="aba oculto" id="abaGestao" data-tab="gestao">Gestão</button>
+        <button type="button" class="aba sair" id="sair">Sair</button>
+      </nav>
+
+      <div id="painelJogar">
+        <section class="ceu" aria-label="Área do jogo">
+          <div class="estrelas" aria-hidden="true"></div>
+          <p class="multiplicador" id="multiplicador">0 pontos</p>
+          <p class="estado" id="estado">Aperte Decolar para começar a rodada.</p>
+          <svg id="aviao" class="aviao" viewBox="0 0 220 90" role="img" aria-label="Aviãozinho vermelho">
         <path d="M12 52 Q70 34 150 34 L196 40 Q214 44 208 54 Q202 64 176 64 L70 64 Q28 64 12 52Z" fill="#d90429"/>
         <path d="M84 38 L112 12 Q120 5 128 12 L126 36Z" fill="#ef233c"/>
         <path d="M92 62 L122 86 Q130 90 134 82 L128 62Z" fill="#a4161a"/>
@@ -47,8 +106,7 @@
         <circle cx="90" cy="50" r="6" fill="#caf0f8"/>
         <path d="M12 52 Q70 64 208 54" fill="none" stroke="#ffb3c1" stroke-width="3" stroke-linecap="round"/>
       </svg>
-
-      <svg id="paraquedista" class="paraquedista oculto" viewBox="0 0 180 220" role="img" aria-label="Bonequinho descendo de paraquedas">
+          <svg id="paraquedista" class="paraquedista oculto" viewBox="0 0 180 220" role="img" aria-label="Bonequinho descendo de paraquedas">
         <path d="M14 58 Q90 -18 166 58 Q146 42 128 58 Q110 42 90 58 Q70 42 52 58 Q34 42 14 58Z" fill="#f8f9fa"/>
         <path d="M52 58 Q62 14 90 6 Q82 34 90 58 Q70 42 52 58Z" fill="#d90429"/>
         <path d="M128 58 Q118 14 90 6 Q98 34 90 58 Q110 42 128 58Z" fill="#d90429"/>
@@ -62,28 +120,77 @@
         <path d="M80 176 L72 204 M100 176 L110 204" stroke="#073b4c" stroke-width="12" stroke-linecap="round"/>
         <path d="M62 206 L78 206 M102 206 L118 206" stroke="#212529" stroke-width="8" stroke-linecap="round"/>
       </svg>
+          <div class="chao" aria-hidden="true"></div>
+        </section>
+        <button id="acao" class="acao" type="button">Decolar</button>
+        <p class="ajuda" id="regraPontos">1,00x = 100 pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.</p>
+        <section class="cartao">
+          <h2>Suas últimas rodadas</h2>
+          <ul id="historico" class="historico"><li>Nenhuma rodada ainda. Boa decolagem!</li></ul>
+        </section>
+      </div>
 
-      <div class="chao" aria-hidden="true"></div>
+      <div id="painelRanking" class="oculto">
+        <section class="cartao">
+          <h2>Ranking geral</h2>
+          <div class="abas">
+            <button type="button" class="aba ativa" id="rankingGeralBtn">Geral</button>
+            <button type="button" class="aba" id="rankingAmigosBtn">Entre amigos</button>
+          </div>
+          <ol id="ranking" class="ranking"></ol>
+          <p class="ajuda">Toque na estrela para marcar amigos e filtrar o ranking entre amigos.</p>
+        </section>
+      </div>
+
+      <div id="painelGestao" class="oculto">
+        <section class="cartao" id="ativarGestorCaixa">
+          <h2>Ativar acesso de gestor</h2>
+          <p>Esta conta pode virar gestora. Informe o código de ativação configurado pelo dono no servidor.</p>
+          <form id="formAtivarGestor" class="formulario">
+            <label>Código de ativação <input id="codigoAtivacao" type="password" autocomplete="off" required></label>
+            <button class="acao" type="submit">Ativar gestor</button>
+          </form>
+        </section>
+
+        <section class="cartao oculto" id="configuracoesGestor">
+          <h2>Configurações do jogo</h2>
+          <form id="formConfiguracoes" class="formulario">
+            <label>Velocidade do voo
+              <select id="configVelocidade">
+                <option value="lento">Lento</option><option value="normal">Normal</option><option value="rapido">Rápido</option>
+              </select>
+            </label>
+            <label>Frequência das quedas
+              <select id="configQuedas">
+                <option value="menos">Menos frequentes</option><option value="equilibradas">Equilibradas</option><option value="mais">Mais frequentes</option>
+              </select>
+            </label>
+            <label>Pontos por 1,00x <input id="configPontos" type="number" min="10" max="1000" step="1" required></label>
+            <label class="check"><input id="configManutencao" type="checkbox"> Pausar o jogo para manutenção</label>
+            <label>Mensagem de manutenção <input id="configMensagem" maxlength="200"></label>
+            <button class="acao" type="submit">Salvar configurações</button>
+          </form>
+          <p id="statusRecuperacao"></p>
+          <h3>Contas cadastradas</h3>
+          <div id="listaContas" class="contas"></div>
+          <h3>Zerar ranking</h3>
+          <p>Apaga ranking e histórico de todo mundo, preservando as contas.</p>
+          <form id="formZerar" class="formulario">
+            <label>Digite ZERAR para confirmar <input id="confirmacaoZerar" autocomplete="off" required></label>
+            <button class="acao perigo" type="submit">Zerar ranking e histórico</button>
+          </form>
+        </section>
+      </div>
     </section>
-
-    <button id="acao" class="acao" type="button">Decolar</button>
-    <p class="ajuda">1,00x = 100 pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.</p>
 
     <section class="cartao">
       <h2>Como jogar</h2>
       <ol>
+        <li>Crie sua conta ou entre com seu cadastro.</li>
         <li>Aperte <strong>Decolar</strong> e veja o multiplicador subir.</li>
         <li>O botão vira <strong>Pular</strong>: aperte para saltar de paraquedas e garantir os pontos.</li>
         <li>Se o avião cair antes do salto, a rodada vale 0. Seu recorde continua salvo.</li>
       </ol>
-      <p>Esta é a versão pública para jogar sem cadastro, com recorde salvo neste aparelho. Conta, ranking online, amigos e configurações do gestor ficam na versão completa do FreeAviator.</p>
-    </section>
-
-    <section class="cartao">
-      <h2>Últimas rodadas neste aparelho</h2>
-      <ul id="historico" class="historico">
-        <li>Nenhuma rodada ainda. Boa decolagem!</li>
-      </ul>
     </section>
 
     <footer>
@@ -91,6 +198,7 @@
       <p><a href="https://github.com/Domfelipe96/FreeAviator">Código e documentação no GitHub</a></p>
     </footer>
   </main>
+  <script src="config.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

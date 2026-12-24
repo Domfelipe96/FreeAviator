@@ -23,19 +23,27 @@ prêmios, sem depósito e sem prejuízo para o jogador.
 
 ## Estado do projeto
 
-A versão pública jogável está no GitHub Pages:
-https://domfelipe96.github.io/FreeAviator/
+O FreeAviator segue o padrão Leaf Tech:
 
-Ela roda sem cadastro, com recorde salvo no aparelho. A versão completa,
-com conta, ranking online, amigos e configurações do gestor, vive no espaço
-**FreeAviator** do Muse, com abas Jogar, Ranking, Projeto e Gestão.
-Este repositório segue o padrão dos outros projetos do Felipe (Leaf Tech,
-Football Predict e DevFelipe): site publicado direto da `main`.
+- **Frontend** no GitHub Pages, publicado direto da `main`:
+  https://domfelipe96.github.io/FreeAviator/
+- **Backend** em `backend/` (Node), pronto para o Render, validando conta,
+  rodadas, queda, ranking e gestor no servidor.
+- **MongoDB Atlas** próprio do FreeAviator para contas, sessões, rodadas,
+  ranking e configurações.
+- **Brevo** para recuperação de senha por código, com chave separada.
+
+Somente quem tem cadastro joga, também no Pages. Enquanto o serviço do
+backend não estiver provisionado, a página avisa honestamente que o
+cadastro está sendo ativado e não permite jogar sem conta. A URL da API
+fica centralizada em `config.js`.
 
 ## Segurança
 
 - Repositório público para o GitHub Pages, sem nenhum segredo no código;
   escrita restrita ao dono.
+- Backend com o mínimo de dependências: somente o driver oficial do
+  MongoDB; o resto usa a biblioteca padrão do Node.
 - Nenhum segredo neste repositório: senhas, chaves de API e tokens ficam
   somente em configuração secreta do servidor (ver `.env.example`).
 - Senhas de jogadores guardadas só como hash com salt no servidor; sessões e
