@@ -18,7 +18,7 @@ Regras definidas pelo Felipe em 24/12/2026.
 9. Histórico da melhor pontuação por pessoa no ranking.
 10. Visual com aviãozinho vermelho sobre fundo preto, com arte própria,
     bonequinho e paraquedas detalhados.
-11. Ritmo padrão: voo mais lento e quedas menos frequentes, para dar tempo
+11. Ritmo padrão: voo bem lento e quedas com menos chance, para dar tempo
     de pular. O gestor pode ajustar velocidade, frequência das quedas e
     pontos por 1,00x nas configurações do jogo.
 12. Login e cadastro antes do jogo, com recuperação de senha por código

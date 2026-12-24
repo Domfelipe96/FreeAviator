@@ -5,11 +5,11 @@ const crypto = require("node:crypto");
 const { hashPassword, verifyPassword, sha256, randomToken, safeEqual } = require("./security");
 
 const MANAGER_EMAIL = "felipedomicianomenezes@gmail.com";
-const SPEEDS = { lento: 0.16, normal: 0.24, rapido: 0.34 };
+const SPEEDS = { lento: 0.11, normal: 0.18, rapido: 0.27 };
 const CRASH_PROFILES = {
-  menos: { base: 1.18, scale: 1.9, exponent: 1.35 },
-  equilibradas: { base: 1.08, scale: 1.35, exponent: 1.2 },
-  mais: { base: 1.02, scale: 0.95, exponent: 1.05 },
+  menos: { base: 1.35, scale: 2.6, exponent: 1.45 },
+  equilibradas: { base: 1.15, scale: 1.7, exponent: 1.3 },
+  mais: { base: 1.05, scale: 1.15, exponent: 1.12 },
 };
 const DEFAULT_SETTINGS = {
   speed: "lento",

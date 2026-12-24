@@ -82,7 +82,7 @@ test("somente logado joga; pulo antes da queda garante pontos e entra no ranking
   assert.equal(started.status, 201);
   assert.equal(started.data.crashMultiplier, undefined);
 
-  advance(2000); // voo lento: exp(0,32) ~= 1,38x
+  advance(2000); // voo lento: exp(0,22) ~= 1,25x
   const jumped = await call("/api/rounds/jump", {
     method: "POST",
     body: { roundId: started.data.roundId },
@@ -90,7 +90,7 @@ test("somente logado joga; pulo antes da queda garante pontos e entra no ranking
   });
   assert.equal(jumped.status, 200);
   assert.equal(jumped.data.crashed, false);
-  assert.ok(jumped.data.round.points >= 130 && jumped.data.round.points <= 145);
+  assert.ok(jumped.data.round.points >= 120 && jumped.data.round.points <= 130);
   assert.equal(jumped.data.ranking[0].nickname, "Piloto Um");
   assert.equal(jumped.data.me.bestPoints, jumped.data.round.points);
   assert.equal(jumped.data.history.length, 1);
