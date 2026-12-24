@@ -383,15 +383,24 @@ async function decolar() {
 }
 
 async function pular() {
-  const data = await api("/api/rounds/jump", { method: "POST", body: { roundId: rodadaId } });
-  if (!data.crashed) {
-    animarSalto();
-    desenharAviao(8);
-  }
+  // Resposta visual imediata: o boneco salta no toque, sem esperar a rede.
+  // O servidor continua sendo quem valida tempo, queda e pontos.
+  const rodadaAtual = rodadaId;
+  voando = false;
+  clearInterval(consultaQueda);
+  cancelAnimationFrame(animacao);
+  animarSalto();
+  desenharAviao(8);
+  $("estado").textContent = "Você pulou! Confirmando os pontos...";
+  const data = await api("/api/rounds/jump", { method: "POST", body: { roundId: rodadaAtual } });
+  if (data.crashed) $("paraquedista").classList.add("oculto");
   encerrarNaTela(data);
 }
 
-$("acao").addEventListener("click", async () => {
+let acaoEmAndamento = false;
+async function acionarBotao() {
+  if (acaoEmAndamento) return;
+  acaoEmAndamento = true;
   mostrarMensagem("");
   $("acao").disabled = true;
   try {
@@ -400,7 +409,14 @@ $("acao").addEventListener("click", async () => {
   } catch (error) {
     $("acao").disabled = false;
     mostrarMensagem(error.message);
+  } finally {
+    acaoEmAndamento = false;
   }
+}
+// pointerdown responde no toque, sem esperar o clique completo no celular.
+$("acao").addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  acionarBotao();
 });
 
 async function iniciar() {
