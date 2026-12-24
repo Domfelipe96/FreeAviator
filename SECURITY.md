@@ -1,0 +1,38 @@
+# Política de segurança
+
+## Versões suportadas
+
+Somente a versão mais recente do FreeAviator recebe correções de segurança.
+
+## Como reportar uma vulnerabilidade
+
+Não abra issue pública com detalhes de vulnerabilidade. Entre em contato
+diretamente com o mantenedor, Felipe Domiciano de Menezes
+([@Domfelipe96](https://github.com/Domfelipe96)), descrevendo o problema, o
+impacto e, se possível, os passos para reproduzir. A resposta inicial é em
+até 7 dias.
+
+## Práticas do projeto
+
+- Repositório privado, somente o dono como colaborador, sem deploy keys.
+- Issues, Projects, Wiki e Discussions desligados enquanto o projeto é
+  pessoal.
+- GitHub Actions com permissões somente de leitura por padrão.
+- Dependabot com alertas e correções de segurança automáticas.
+- CI em todo push na `main` e em toda pull request, incluindo varredura
+  básica contra segredos versionados por engano.
+- Nenhum segredo no código, em arquivos ou no histórico do Git: chaves e
+  senhas vivem apenas em configuração secreta do servidor. Se um segredo
+  vazar, ele é rotacionado imediatamente e o histórico é limpo.
+- Senhas de jogadores nunca em texto puro: hash forte com salt no servidor.
+- Sessões e códigos de recuperação guardados só como hash, com expiração e
+  uso único para o código.
+- Recuperação de senha por código de 6 dígitos enviado por e-mail
+  transacional (Brevo), com chave separada deste projeto, resposta genérica
+  sem revelar se o e-mail tem cadastro e limite de tentativas.
+- Acesso de gestor restrito à conta do dono, validado no servidor em toda
+  função de configuração; cadastro comum nunca nasce gestor.
+- Regras do jogo validadas no servidor: queda sorteada sem revelar o
+  momento ao cliente e salto conferido pelo tempo da rodada.
+- Jogo 100% gratuito, somente pontos para ranking: sem dinheiro, sem
+  prêmios, sem compra de pontos e sem conversão de pontos em valor.

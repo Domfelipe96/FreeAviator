@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificacoes:
+    name: Verificações e segurança
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Conferir arquivos obrigatórios
+        run: |
+          for arquivo in README.md SECURITY.md CONTRIBUTING.md .env.example \
+            .github/CODEOWNERS docs/regras-do-jogo.md \
+            docs/arquitetura-e-seguranca.md; do
+            test -f "$arquivo" || { echo "Falta $arquivo"; exit 1; }
+          done
+
+      - name: Bloquear segredos versionados por engano
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '^\.env\.example$'; then
+            echo "Arquivo de ambiente versionado. Remova e rotacione o segredo."
+            exit 1
+          fi
+          if grep -RInE '(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][A-Za-z0-9_./+=-]{16,}' \
+              --exclude-dir=.git --exclude=ci.yml .; then
+            echo "Possível segredo no código. Remova e rotacione a credencial."
+            exit 1
+          fi
+          echo "Nenhum segredo evidente encontrado."

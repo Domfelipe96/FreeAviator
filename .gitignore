@@ -1,0 +1,31 @@
+# Segredos e ambiente — nunca versionar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+*secret*
+*token*
+
+# Dependências e builds
+node_modules/
+dist/
+build/
+coverage/
+.cache/
+
+# Bancos de dados locais
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
