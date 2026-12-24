@@ -33,10 +33,9 @@ O FreeAviator segue o padrão Leaf Tech:
   ranking e configurações.
 - **Brevo** para recuperação de senha por código, com chave separada.
 
-Somente quem tem cadastro joga, também no Pages. Enquanto o serviço do
-backend não estiver provisionado, a página avisa honestamente que o
-cadastro está sendo ativado e não permite jogar sem conta. A URL da API
-fica centralizada em `config.js`.
+Somente quem tem cadastro joga, também no Pages. O backend
+`freeaviator-api` está provisionado no Render e a URL da API fica
+centralizada em `config.js`.
 
 ## Segurança
 
