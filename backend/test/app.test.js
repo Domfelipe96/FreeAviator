@@ -94,6 +94,14 @@ test("somente logado joga; pulo antes da queda garante pontos e entra no ranking
   assert.equal(jumped.data.ranking[0].nickname, "Piloto Um");
   assert.equal(jumped.data.me.bestPoints, jumped.data.round.points);
   assert.equal(jumped.data.history.length, 1);
+
+  // Regressão: consulta de queda atrasada não pode transformar salto em queda.
+  advance(60_000);
+  const lateState = await call(`/api/rounds/state?roundId=${started.data.roundId}`, { token });
+  assert.equal(lateState.data.status, "jumped");
+  assert.equal(lateState.data.round.points, jumped.data.round.points);
+  assert.equal(lateState.data.me.roundsPlayed, 1);
+  assert.equal(lateState.data.me.bestPoints, jumped.data.round.points);
 });
 
 test("pulo depois da queda vale 0 e mantém o recorde", async (t) => {

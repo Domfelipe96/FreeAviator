@@ -370,10 +370,13 @@ async function decolar() {
   $("acao").classList.add("pular");
   $("estado").textContent = "Voando... pule de paraquedas antes da queda!";
   animacao = requestAnimationFrame(quadro);
+  const rodadaConsultada = rodadaId;
   consultaQueda = setInterval(async () => {
-    if (!voando || !rodadaId) return;
+    if (!voando || rodadaId !== rodadaConsultada) return;
     try {
-      const estadoRodada = await api(`/api/rounds/state?roundId=${encodeURIComponent(rodadaId)}`);
+      const estadoRodada = await api(`/api/rounds/state?roundId=${encodeURIComponent(rodadaConsultada)}`);
+      // Ignora resposta atrasada se o salto já encerrou esta rodada.
+      if (!voando || rodadaId !== rodadaConsultada) return;
       if (estadoRodada.status === "crashed") {
         $("aviao").style.transform += " rotate(38deg) translateY(90px)";
         encerrarNaTela(estadoRodada);
