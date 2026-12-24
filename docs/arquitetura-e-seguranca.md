@@ -18,10 +18,9 @@ Padrão Leaf Tech, em planos gratuitos:
 - **E-mail:** Brevo via HTTPS para o código de recuperação, com chave
   separada deste projeto somente em variável secreta do Render.
 
-Enquanto o backend não estiver provisionado, `config.js` mantém
-`API_CONFIGURED: false` e a página mostra que o cadastro está sendo
-ativado, sem permitir jogar sem conta. Ao provisionar, confirmar o nome do
-serviço, ajustar `API_URL` se necessário e virar a chave para `true`.
+Backend provisionado como `freeaviator-api` no Render, com
+`API_CONFIGURED: true` em `config.js`: a página abre em entrar/criar
+conta e não permite jogar sem cadastro.
 
 ### Variáveis do Render (somente nomes)
 
