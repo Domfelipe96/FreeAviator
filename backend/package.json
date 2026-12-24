@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "mongodb": "^6.17.0"
+    "mongodb": "^8.0.0"
   },
   "description": "Backend do FreeAviator: contas, ranking e rodadas validadas no servidor",
   "engines": {
