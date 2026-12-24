@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://domfelipe96.github.io/FreeAviator/sitemap.xml

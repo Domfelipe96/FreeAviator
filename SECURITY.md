@@ -14,11 +14,14 @@ até 7 dias.
 
 ## Práticas do projeto
 
-- Repositório privado, somente o dono como colaborador, sem deploy keys.
+- Repositório público para o GitHub Pages, somente o dono como colaborador
+  e sem deploy keys. Nenhum segredo no código ou no histórico.
 - Issues, Projects, Wiki e Discussions desligados enquanto o projeto é
   pessoal.
 - GitHub Actions com permissões somente de leitura por padrão.
 - Dependabot com alertas e correções de segurança automáticas.
+- Varredura de segredos do GitHub com bloqueio de push.
+- Proteção da `main` contra force-push e exclusão.
 - CI em todo push na `main` e em toda pull request, incluindo varredura
   básica contra segredos versionados por engano.
 - Nenhum segredo no código, em arquivos ou no histórico do Git: chaves e

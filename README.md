@@ -23,15 +23,19 @@ prêmios, sem depósito e sem prejuízo para o jogador.
 
 ## Estado do projeto
 
-O jogo jogável vive hoje no espaço **FreeAviator** do Muse, com abas
-Jogar, Ranking, Projeto e Gestão. Este repositório guarda a documentação,
-as regras, o padrão de segurança e a base para a evolução do projeto no
-mesmo padrão dos outros projetos do Felipe (Leaf Tech, Football Predict e
-DevFelipe).
+A versão pública jogável está no GitHub Pages:
+https://domfelipe96.github.io/FreeAviator/
+
+Ela roda sem cadastro, com recorde salvo no aparelho. A versão completa,
+com conta, ranking online, amigos e configurações do gestor, vive no espaço
+**FreeAviator** do Muse, com abas Jogar, Ranking, Projeto e Gestão.
+Este repositório segue o padrão dos outros projetos do Felipe (Leaf Tech,
+Football Predict e DevFelipe): site publicado direto da `main`.
 
 ## Segurança
 
-- Repositório **privado**, com acesso restrito ao dono.
+- Repositório público para o GitHub Pages, sem nenhum segredo no código;
+  escrita restrita ao dono.
 - Nenhum segredo neste repositório: senhas, chaves de API e tokens ficam
   somente em configuração secreta do servidor (ver `.env.example`).
 - Senhas de jogadores guardadas só como hash com salt no servidor; sessões e

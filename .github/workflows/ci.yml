@@ -25,7 +25,7 @@ jobs:
         run: |
           for arquivo in README.md SECURITY.md CONTRIBUTING.md .env.example \
             .github/CODEOWNERS docs/regras-do-jogo.md \
-            docs/arquitetura-e-seguranca.md; do
+            docs/arquitetura-e-seguranca.md index.html styles.css app.js favicon.svg; do
             test -f "$arquivo" || { echo "Falta $arquivo"; exit 1; }
           done
 
@@ -41,3 +41,6 @@ jobs:
             exit 1
           fi
           echo "Nenhum segredo evidente encontrado."
+
+      - name: Conferir a sintaxe do jogo
+        run: node --check app.js

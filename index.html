@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="FreeAviator: jogo gratuito estilo aviator, só pontos para ranking, sem dinheiro e sem prêmios. Decole, pule de paraquedas antes da queda e garanta seus pontos.">
+  <meta name="theme-color" content="#050505">
+  <meta property="og:title" content="FreeAviator — jogo gratuito de pontos">
+  <meta property="og:description" content="Decole, pule de paraquedas antes da queda e garanta seus pontos. 100% gratuito, sem dinheiro e sem prêmios.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://domfelipe96.github.io/FreeAviator/">
+  <title>FreeAviator — jogo gratuito de pontos</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="pagina">
+    <header class="topo">
+      <div class="marca">
+        <img src="favicon.svg" alt="" width="44" height="44">
+        <div>
+          <h1>FreeAviator</h1>
+          <p>Jogo 100% gratuito · só pontos · sem dinheiro e sem prêmios</p>
+        </div>
+      </div>
+      <div class="recorde" aria-live="polite">
+        <span>Recorde neste aparelho</span>
+        <strong id="recorde">0 pontos</strong>
+      </div>
+    </header>
+
+    <section class="ceu" aria-label="Área do jogo">
+      <div class="estrelas" aria-hidden="true"></div>
+      <p class="multiplicador" id="multiplicador">0 pontos</p>
+      <p class="estado" id="estado">Aperte Decolar para começar a rodada.</p>
+
+      <svg id="aviao" class="aviao" viewBox="0 0 220 90" role="img" aria-label="Aviãozinho vermelho">
+        <path d="M12 52 Q70 34 150 34 L196 40 Q214 44 208 54 Q202 64 176 64 L70 64 Q28 64 12 52Z" fill="#d90429"/>
+        <path d="M84 38 L112 12 Q120 5 128 12 L126 36Z" fill="#ef233c"/>
+        <path d="M92 62 L122 86 Q130 90 134 82 L128 62Z" fill="#a4161a"/>
+        <path d="M24 50 L8 28 Q6 20 16 24 L44 42Z" fill="#ef233c"/>
+        <path d="M30 60 L16 78 Q14 85 23 82 L50 64Z" fill="#a4161a"/>
+        <ellipse cx="160" cy="47" rx="17" ry="9" fill="#caf0f8"/>
+        <circle cx="126" cy="48" r="6" fill="#caf0f8"/>
+        <circle cx="108" cy="49" r="6" fill="#caf0f8"/>
+        <circle cx="90" cy="50" r="6" fill="#caf0f8"/>
+        <path d="M12 52 Q70 64 208 54" fill="none" stroke="#ffb3c1" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+
+      <svg id="paraquedista" class="paraquedista oculto" viewBox="0 0 180 220" role="img" aria-label="Bonequinho descendo de paraquedas">
+        <path d="M14 58 Q90 -18 166 58 Q146 42 128 58 Q110 42 90 58 Q70 42 52 58 Q34 42 14 58Z" fill="#f8f9fa"/>
+        <path d="M52 58 Q62 14 90 6 Q82 34 90 58 Q70 42 52 58Z" fill="#d90429"/>
+        <path d="M128 58 Q118 14 90 6 Q98 34 90 58 Q110 42 128 58Z" fill="#d90429"/>
+        <path d="M14 58 L72 116 M52 58 L80 116 M90 58 L90 116 M128 58 L100 116 M166 58 L108 116" stroke="#e9ecef" stroke-width="2.5"/>
+        <circle cx="90" cy="126" r="15" fill="#f1c27d"/>
+        <path d="M74 124 Q76 106 90 106 Q104 106 106 124 L100 124 Q98 114 90 114 Q82 114 80 124Z" fill="#212529"/>
+        <rect x="78" y="122" width="24" height="8" rx="4" fill="#118ab2"/>
+        <path d="M76 142 Q90 134 104 142 L108 176 L72 176Z" fill="#118ab2"/>
+        <path d="M76 146 L60 122 M104 146 L120 122" stroke="#118ab2" stroke-width="11" stroke-linecap="round"/>
+        <path d="M80 142 L100 176 M100 142 L80 176" stroke="#ffd166" stroke-width="5"/>
+        <path d="M80 176 L72 204 M100 176 L110 204" stroke="#073b4c" stroke-width="12" stroke-linecap="round"/>
+        <path d="M62 206 L78 206 M102 206 L118 206" stroke="#212529" stroke-width="8" stroke-linecap="round"/>
+      </svg>
+
+      <div class="chao" aria-hidden="true"></div>
+    </section>
+
+    <button id="acao" class="acao" type="button">Decolar</button>
+    <p class="ajuda">1,00x = 100 pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.</p>
+
+    <section class="cartao">
+      <h2>Como jogar</h2>
+      <ol>
+        <li>Aperte <strong>Decolar</strong> e veja o multiplicador subir.</li>
+        <li>O botão vira <strong>Pular</strong>: aperte para saltar de paraquedas e garantir os pontos.</li>
+        <li>Se o avião cair antes do salto, a rodada vale 0. Seu recorde continua salvo.</li>
+      </ol>
+      <p>Esta é a versão pública para jogar sem cadastro, com recorde salvo neste aparelho. Conta, ranking online, amigos e configurações do gestor ficam na versão completa do FreeAviator.</p>
+    </section>
+
+    <section class="cartao">
+      <h2>Últimas rodadas neste aparelho</h2>
+      <ul id="historico" class="historico">
+        <li>Nenhuma rodada ainda. Boa decolagem!</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>FreeAviator, criado por Felipe Domiciano de Menezes. Jogo gratuito, somente pontos para ranking.</p>
+      <p><a href="https://github.com/Domfelipe96/FreeAviator">Código e documentação no GitHub</a></p>
+    </footer>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>

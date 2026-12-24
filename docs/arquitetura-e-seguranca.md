@@ -2,13 +2,15 @@
 
 ## Onde o jogo roda hoje
 
-O FreeAviator jogável vive no espaço FreeAviator do Muse, com abas Jogar,
-Ranking, Projeto e Gestão. As contas, o ranking, o histórico e as rodadas
-ficam no banco de dados do próprio espaço, sem misturar com os bancos dos
-outros projetos (MongoDB da Leaf Tech e PostgreSQL do Football Predict).
+A versão pública jogável roda no GitHub Pages, publicada direto da `main`
+deste repositório, sem cadastro e com recorde salvo no aparelho:
+https://domfelipe96.github.io/FreeAviator/
 
-Este repositório guarda documentação, regras e o padrão de segurança do
-projeto, no mesmo padrão dos outros repositórios do Felipe.
+A versão completa vive no espaço FreeAviator do Muse, com abas Jogar,
+Ranking, Projeto e Gestão. As contas, o ranking online, o histórico e as
+rodadas ficam no banco de dados do próprio espaço, sem misturar com os
+bancos dos outros projetos (MongoDB da Leaf Tech e PostgreSQL do Football
+Predict). Nenhum segredo da versão completa fica neste repositório.
 
 ## Contas e acesso
 
@@ -38,7 +40,8 @@ projeto, no mesmo padrão dos outros repositórios do Felipe.
 
 ## Repositório
 
-- Privado, somente o dono como colaborador e sem deploy keys.
+- Público para o GitHub Pages, somente o dono como colaborador e sem
+  deploy keys.
 - Issues, Projects, Wiki e Discussions desligados.
 - GitHub Actions com permissões somente de leitura e ações oficiais.
 - Dependabot com alertas e correções de segurança automáticas.
@@ -46,9 +49,6 @@ projeto, no mesmo padrão dos outros repositórios do Felipe.
   versionados por engano.
 - `.env.example` somente com nomes de variáveis; valores reais apenas na
   configuração secreta do servidor.
-- Observação: em repositório privado no plano gratuito do GitHub, varredura
-  de segredos com bloqueio de push e proteção de branch são recursos
-  pagos; por isso o CI faz a varredura básica e o acesso fica restrito ao
-  dono. Se o repositório um dia ficar público para vitrine, ativar também
-  varredura de segredos, bloqueio de push e proteção da `main` contra
-  force-push e exclusão, como nos repositórios públicos do Felipe.
+- Varredura de segredos do GitHub com bloqueio de push e proteção da
+  `main` contra force-push e exclusão, como nos repositórios públicos do
+  Felipe (Leaf Tech e DevFelipe), sem quebrar a publicação do Pages.
