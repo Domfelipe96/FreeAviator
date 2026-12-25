@@ -61,7 +61,8 @@ function aplicarEstado(data) {
     token = data.token;
     localStorage.setItem(TOKEN_KEY, token);
   }
-  if (data.me) estado = data;
+  if (data.me && data.ranking) estado = data;
+  else if (data.me && estado) estado.me = data.me;
   if (!estado) return;
   $("autenticacao").classList.add("oculto");
   $("jogo").classList.remove("oculto");
@@ -346,6 +347,8 @@ function encerrarNaTela(data) {
       : `Você pulou em ${formatarMultiplicador(data.round.multiplier)} e garantiu ${data.round.points} pontos.`;
   }
   aplicarEstado(data);
+  // Ranking/histórico atualizam em segundo plano, sem travar o fim da rodada.
+  api("/api/state").then(aplicarEstado).catch(() => {});
 }
 
 function quadro(agora) {
@@ -359,11 +362,13 @@ function quadro(agora) {
 }
 
 async function decolar() {
+  const pedidoEm = performance.now();
   const data = await api("/api/rounds/start", { method: "POST", body: {} });
   rodadaId = data.roundId;
   velocidade = data.speed;
   pontosPorX = data.pointsPerX;
-  inicioLocal = performance.now();
+  // Compensa metade do tempo de rede para a tela acompanhar o relógio do servidor.
+  inicioLocal = performance.now() - (performance.now() - pedidoEm) / 2;
   voando = true;
   $("paraquedista").classList.add("oculto");
   $("aviao").style.transform = "";
@@ -389,13 +394,20 @@ async function pular() {
   // Resposta visual imediata: o boneco salta no toque, sem esperar a rede.
   // O servidor continua sendo quem valida tempo, queda e pontos.
   const rodadaAtual = rodadaId;
+  const apertadoEmMs = Math.round(performance.now() - inicioLocal);
+  const multiplicadorToque = Math.exp((apertadoEmMs / 1000) * velocidade);
+  const pontosToque = Math.floor(multiplicadorToque * pontosPorX);
   voando = false;
   clearInterval(consultaQueda);
   cancelAnimationFrame(animacao);
   animarSalto();
   desenharAviao(8);
-  $("estado").textContent = "Você pulou! Confirmando os pontos...";
-  const data = await api("/api/rounds/jump", { method: "POST", body: { roundId: rodadaAtual } });
+  $("multiplicador").textContent = `${pontosToque} pontos`;
+  $("estado").textContent = `Você pulou em ${formatarMultiplicador(multiplicadorToque)}! Confirmando...`;
+  const data = await api("/api/rounds/jump", {
+    method: "POST",
+    body: { roundId: rodadaAtual, pressedElapsedMs: apertadoEmMs },
+  });
   if (data.crashed) $("paraquedista").classList.add("oculto");
   encerrarNaTela(data);
 }

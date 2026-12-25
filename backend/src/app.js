@@ -418,17 +418,24 @@ function createApp(options = {}) {
           return fail(res, 400, "invalid_round", "Rodada inválida.", origin);
         }
         if (round.status !== "active") {
-          return send(res, 200, { ok: true, crashed: !round.jumped, round, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          return send(res, 200, { ok: true, crashed: !round.jumped, round, me: publicAccount(await store.getAccountById(account.id)) }, origin);
         }
         const elapsedMs = now() - round.startedAt;
-        if (elapsedMs >= round.durationMs) {
+        // Tolerância de rede: vale o instante do toque na tela. Se o jogador
+        // apertou antes da queda e o pedido só chegou depois (até 1,5s de
+        // atraso), o salto conta com os pontos do toque, não da chegada.
+        const pressedMs = Number(body.pressedElapsedMs);
+        const pressedBeforeCrash = Number.isFinite(pressedMs) && pressedMs >= 0 &&
+          pressedMs < round.durationMs && elapsedMs - pressedMs <= 1500;
+        if (elapsedMs >= round.durationMs && !pressedBeforeCrash) {
           const finished = await finishRound(round, 0, round.crashMultiplier, false);
-          return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, me: publicAccount(await store.getAccountById(account.id)) }, origin);
         }
-        const multiplier = Math.exp((elapsedMs / 1000) * round.speed);
+        const effectiveMs = pressedBeforeCrash ? Math.min(pressedMs, elapsedMs) : elapsedMs;
+        const multiplier = Math.exp((effectiveMs / 1000) * round.speed);
         const points = Math.floor(multiplier * round.pointsPerX);
         const finished = await finishRound(round, points, multiplier, true);
-        return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+        return send(res, 200, { ok: true, crashed: !finished.jumped, round: finished, me: publicAccount(await store.getAccountById(account.id)) }, origin);
       }
 
       if (method === "GET" && path === "/api/rounds/state") {
@@ -439,12 +446,12 @@ function createApp(options = {}) {
         if (round.status === "active" && now() - round.startedAt >= round.durationMs) {
           const finished = await finishRound(round, 0, round.crashMultiplier, false);
           if (!finished.jumped) {
-            return send(res, 200, { ok: true, status: "crashed", round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+            return send(res, 200, { ok: true, status: "crashed", round: finished, me: publicAccount(await store.getAccountById(account.id)) }, origin);
           }
-          return send(res, 200, { ok: true, status: "jumped", round: finished, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          return send(res, 200, { ok: true, status: "jumped", round: finished, me: publicAccount(await store.getAccountById(account.id)) }, origin);
         }
         if (round.status === "finished") {
-          return send(res, 200, { ok: true, status: round.jumped ? "jumped" : "crashed", round, ...(await stateFor(await store.getAccountById(account.id))) }, origin);
+          return send(res, 200, { ok: true, status: round.jumped ? "jumped" : "crashed", round, me: publicAccount(await store.getAccountById(account.id)) }, origin);
         }
         return send(res, 200, { ok: true, status: round.status, serverNow: now() }, origin);
       }

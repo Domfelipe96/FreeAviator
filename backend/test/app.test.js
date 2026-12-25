@@ -91,9 +91,10 @@ test("somente logado joga; pulo antes da queda garante pontos e entra no ranking
   assert.equal(jumped.status, 200);
   assert.equal(jumped.data.crashed, false);
   assert.ok(jumped.data.round.points >= 120 && jumped.data.round.points <= 130);
-  assert.equal(jumped.data.ranking[0].nickname, "Piloto Um");
   assert.equal(jumped.data.me.bestPoints, jumped.data.round.points);
-  assert.equal(jumped.data.history.length, 1);
+  const stateAfterJump = await call("/api/state", { token });
+  assert.equal(stateAfterJump.data.ranking[0].nickname, "Piloto Um");
+  assert.equal(stateAfterJump.data.history.length, 1);
 
   // Regressão: consulta de queda atrasada não pode transformar salto em queda.
   advance(60_000);
@@ -118,6 +119,21 @@ test("pulo depois da queda vale 0 e mantém o recorde", async (t) => {
   assert.equal(jumped.data.crashed, true);
   assert.equal(jumped.data.round.points, 0);
   assert.equal(jumped.data.me.bestPoints, 0);
+});
+
+test("salto apertado antes da queda conta mesmo chegando depois pela rede", async (t) => {
+  const { call, advance } = await setup(t, { crashMultiplierForTest: () => 1.2 });
+  const created = await register(call, "Piloto Rede", "rede@teste.local");
+  const token = created.data.token;
+  const started = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  advance(2500); // servidor já passou da queda (1,2x no voo lento)
+  const jumped = await call("/api/rounds/jump", {
+    method: "POST",
+    body: { roundId: started.data.roundId, pressedElapsedMs: 1400 },
+    token,
+  });
+  assert.equal(jumped.data.crashed, false);
+  assert.ok(jumped.data.round.points >= 110);
 });
 
 test("gestor negado para conta comum e ativação só para o e-mail do dono com código", async (t) => {
