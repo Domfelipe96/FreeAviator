@@ -13,7 +13,6 @@ async function setup(t, options = {}) {
     store,
     env: {
       ALLOWED_ORIGINS: "https://domfelipe96.github.io",
-      FREEAVIATOR_MANAGER_ACTIVATION_CODE: "codigo-de-ativacao-de-teste",
       ...(options.env || {}),
     },
     now: () => clock,
@@ -136,38 +135,19 @@ test("salto apertado antes da queda conta mesmo chegando depois pela rede", asyn
   assert.ok(jumped.data.round.points >= 110);
 });
 
-test("gestor negado para conta comum e ativação só para o e-mail do dono com código", async (t) => {
+test("site oficial sem gestor: rotas de gestão não existem", async (t) => {
   const { call } = await setup(t);
-  const common = await register(call, "Jogador Comum", "comum@teste.local");
-  const deniedOverview = await call("/api/manager/overview", { token: common.data.token });
-  assert.equal(deniedOverview.status, 403);
-  const deniedActivation = await call("/api/manager/activate", {
-    method: "POST",
-    body: { activationCode: "codigo-de-ativacao-de-teste" },
-    token: common.data.token,
-  });
-  assert.equal(deniedActivation.status, 403);
-
-  const owner = await register(call, "Felipe Gestor", "felipedomicianomenezes@gmail.com");
+  const owner = await register(call, "Felipe Jogador", "felipedomicianomenezes@gmail.com");
   assert.equal(owner.data.me.role, "player");
-  const wrongCode = await call("/api/manager/activate", {
-    method: "POST",
-    body: { activationCode: "errado" },
-    token: owner.data.token,
-  });
-  assert.equal(wrongCode.status, 403);
-  const activated = await call("/api/manager/activate", {
-    method: "POST",
-    body: { activationCode: "codigo-de-ativacao-de-teste" },
-    token: owner.data.token,
-  });
-  assert.equal(activated.status, 200);
-  assert.equal(activated.data.me.role, "manager");
-
-  const overview = await call("/api/manager/overview", { token: owner.data.token });
-  assert.equal(overview.status, 200);
-  assert.equal(overview.data.accounts.length, 2);
-  assert.equal(JSON.stringify(overview.data).includes("passwordHash"), false);
+  for (const [path, method] of [
+    ["/api/manager/overview", "GET"],
+    ["/api/manager/activate", "POST"],
+    ["/api/manager/settings", "POST"],
+    ["/api/manager/reset-ranking", "POST"],
+  ]) {
+    const denied = await call(path, { method, body: method === "POST" ? {} : undefined, token: owner.data.token });
+    assert.equal(denied.status, 404, path);
+  }
 });
 
 test("recuperação sem Brevo reporta indisponível e código inválido é recusado", async (t) => {

@@ -33,10 +33,8 @@ até 7 dias.
 - Recuperação de senha por código de 6 dígitos enviado por e-mail
   transacional (Brevo), com chave separada deste projeto, resposta genérica
   sem revelar se o e-mail tem cadastro e limite de tentativas.
-- Acesso de gestor restrito à conta do dono, validado no servidor em toda
-  função de configuração; cadastro comum nunca nasce gestor. A ativação
-  exige ainda um código longo guardado só como variável secreta no Render,
-  que deve ser apagado ou rotacionado depois do uso.
+- Gestão somente no espaço do Muse; site oficial e API pública sem
+  acesso de gestor para nenhuma conta.
 - Backend com CORS restrito à origem do GitHub Pages, limite de tamanho de
   corpo, limite de tentativas em login/cadastro/recuperação, headers de
   segurança e erros genéricos sem detalhes internos.

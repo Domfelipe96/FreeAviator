@@ -4,7 +4,6 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { hashPassword, verifyPassword, sha256, randomToken, safeEqual } = require("./security");
 
-const MANAGER_EMAIL = "felipedomicianomenezes@gmail.com";
 const SPEEDS = { lento: 0.11, normal: 0.18, rapido: 0.27 };
 const CRASH_PROFILES = {
   menos: { base: 1.35, scale: 2.6, exponent: 1.45 },
@@ -115,11 +114,10 @@ function createApp(options = {}) {
       id: account.id,
       nickname: account.nickname,
       email: account.email,
-      role: account.role,
+      role: "player",
       bestPoints: account.bestPoints || 0,
       bestMultiplier: account.bestMultiplier || 0,
       roundsPlayed: account.roundsPlayed || 0,
-      canActivateManager: account.email === MANAGER_EMAIL && account.role !== "manager",
     };
   }
 
@@ -467,73 +465,6 @@ function createApp(options = {}) {
         return send(res, 200, { ok: true, ...(await stateFor(updated)) }, origin);
       }
 
-      if (method === "POST" && path === "/api/manager/activate") {
-        if (rateLimited(req, "manager-activate", 5, 15 * 60 * 1000)) {
-          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
-        }
-        const activationCode = env.FREEAVIATOR_MANAGER_ACTIVATION_CODE;
-        if (account.email !== MANAGER_EMAIL || !activationCode ||
-            !safeEqual(String(body.activationCode || ""), activationCode)) {
-          return fail(res, 403, "manager_activation_denied", "Ativação de gestor não permitida para esta conta.", origin);
-        }
-        const updated = await store.updateAccount(account.id, { role: "manager" });
-        return send(res, 200, { ok: true, ...(await stateFor(updated)) }, origin);
-      }
-
-      if (path.startsWith("/api/manager/")) {
-        if (account.role !== "manager" || account.email !== MANAGER_EMAIL) {
-          return fail(res, 403, "manager_only", "Acesso restrito ao gestor.", origin);
-        }
-        if (method === "GET" && path === "/api/manager/overview") {
-          const accounts = await store.listAccounts();
-          return send(res, 200, {
-            ok: true,
-            settings: await settings(),
-            recoveryAvailable: recoveryConfigured(),
-            accounts: accounts.map((item) => ({
-              nickname: item.nickname,
-              email: item.email,
-              role: item.role,
-              createdAt: item.createdAt,
-              bestPoints: item.bestPoints || 0,
-              roundsPlayed: item.roundsPlayed || 0,
-            })).sort((a, b) => a.createdAt - b.createdAt),
-          }, origin);
-        }
-        if (method === "POST" && path === "/api/manager/settings") {
-          const current = await settings();
-          const next = { ...current };
-          if (body.speed !== undefined) {
-            if (!SPEEDS[body.speed]) return fail(res, 400, "invalid_input", "Velocidade inválida.", origin);
-            next.speed = body.speed;
-          }
-          if (body.crashFrequency !== undefined) {
-            if (!CRASH_PROFILES[body.crashFrequency]) return fail(res, 400, "invalid_input", "Frequência de quedas inválida.", origin);
-            next.crashFrequency = body.crashFrequency;
-          }
-          if (body.pointsPerX !== undefined) {
-            const points = Number(body.pointsPerX);
-            if (!Number.isInteger(points) || points < 10 || points > 1000) {
-              return fail(res, 400, "invalid_input", "Pontos por 1,00x devem ficar entre 10 e 1000.", origin);
-            }
-            next.pointsPerX = points;
-          }
-          if (body.maintenance !== undefined) next.maintenance = Boolean(body.maintenance);
-          if (body.maintenanceMessage !== undefined) {
-            next.maintenanceMessage = String(body.maintenanceMessage).trim().slice(0, 200);
-          }
-          await store.saveSettings(next);
-          return send(res, 200, { ok: true, settings: next }, origin);
-        }
-        if (method === "POST" && path === "/api/manager/reset-ranking") {
-          if (body.confirmation !== "ZERAR") {
-            return fail(res, 400, "confirmation_required", "Digite ZERAR para confirmar.", origin);
-          }
-          await store.resetRanking();
-          return send(res, 200, { ok: true, message: "Ranking e histórico zerados. Contas preservadas." }, origin);
-        }
-      }
-
       return fail(res, 404, "not_found", "Rota não encontrada.", origin);
     } catch (error) {
       const status = error.status || 500;
@@ -546,4 +477,4 @@ function createApp(options = {}) {
   return server;
 }
 
-module.exports = { createApp, MANAGER_EMAIL, DEFAULT_SETTINGS };
+module.exports = { createApp, DEFAULT_SETTINGS };

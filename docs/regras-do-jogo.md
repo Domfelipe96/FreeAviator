@@ -19,7 +19,7 @@ Regras definidas pelo Felipe em 24/12/2026.
 10. Visual com aviãozinho vermelho sobre fundo preto, com arte própria,
     bonequinho e paraquedas detalhados.
 11. Ritmo padrão: voo bem lento e quedas com menos chance, para dar tempo
-    de pular. O gestor pode ajustar velocidade, frequência das quedas e
-    pontos por 1,00x nas configurações do jogo.
+    de pular. Ajustes de gestão ficam somente no espaço do Muse; no site
+    oficial não há acesso de gestor.
 12. Login e cadastro antes do jogo, com recuperação de senha por código
     enviado por e-mail. Ranking, histórico e recorde ligados à conta.

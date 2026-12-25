@@ -38,16 +38,6 @@ body {
 }
 .marca p { margin: 0; font-size: 14px; color: #9a9aa3; font-weight: 600; }
 .recorde { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-.seloGestor {
-  background: #ffb020;
-  color: #000;
-  border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-}
 .botaoSair {
   background: #141419;
   color: #f5f5f7;

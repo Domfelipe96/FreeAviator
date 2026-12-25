@@ -17,8 +17,8 @@ prêmios, sem depósito e sem prejuízo para o jogador.
   melhor pontuação por pessoa.
 - Conta com login e cadastro antes do jogo; ranking, histórico e recorde
   ficam ligados à conta.
-- Acesso de gestor com configurações do jogo (velocidade do voo, frequência
-  das quedas, pontos por 1,00x, pausa para manutenção e ranking).
+- Gestão somente no espaço do Muse; no site oficial todas as contas são
+  apenas jogador, sem aba ou acesso de gestor.
 - Visual com aviãozinho vermelho sobre fundo preto, com arte própria.
 
 ## Estado do projeto
@@ -28,7 +28,7 @@ O FreeAviator segue o padrão Leaf Tech:
 - **Frontend** no GitHub Pages, publicado direto da `main`:
   https://domfelipe96.github.io/FreeAviator/
 - **Backend** em `backend/` (Node), pronto para o Render, validando conta,
-  rodadas, queda, ranking e gestor no servidor.
+  rodadas, queda e ranking no servidor.
 - **MongoDB Atlas** próprio do FreeAviator para contas, sessões, rodadas,
   ranking e configurações.
 - **Brevo** para recuperação de senha por código, com chave separada.

@@ -25,21 +25,15 @@ conta e não permite jogar sem cadastro.
 ### Variáveis do Render (somente nomes)
 
 `PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`,
-`FREEAVIATOR_BREVO_API_KEY`, `FREEAVIATOR_BREVO_SENDER_EMAIL` e
-`FREEAVIATOR_MANAGER_ACTIVATION_CODE`. Valores reais nunca entram neste
+`FREEAVIATOR_BREVO_API_KEY` e `FREEAVIATOR_BREVO_SENDER_EMAIL`. Valores
+reais nunca entram neste
 repositório; ver `.env.example`.
 
-### Ativação do gestor
+### Gestão fora do site oficial
 
-1. Felipe cria a conta dele no jogo com o e-mail de gestão.
-2. Um código longo e aleatório é guardado só na variável secreta
-   `FREEAVIATOR_MANAGER_ACTIVATION_CODE` no Render.
-3. Logado nessa conta, ele informa o código na aba Gestão; o servidor só
-   ativa se o e-mail for o do dono e o código conferir.
-4. Depois da ativação, apagar ou rotacionar a variável no Render.
-
-Cadastro público nunca nasce gestor e conta comum não acessa nenhuma
-função de gestão, nem chamando a API diretamente.
+Desde 2026-12-25, por decisão do dono, o acesso de gestor existe somente
+no espaço do Muse. O site oficial e sua API não têm aba, ativação nem
+rotas de gestão: toda conta é apenas jogador no link público.
 
 ## Contas e acesso
 
@@ -54,9 +48,7 @@ função de gestão, nem chamando a API diretamente.
   configuração secreta do servidor. Código só como hash, validade de 30
   minutos, uso único, limite de tentativas e sessões antigas invalidadas
   após a troca.
-- Acesso de gestor restrito à conta do dono, com ativação por código
-  secreto do servidor e validação no servidor em toda função de
-  configuração. Cadastro comum nunca nasce gestor.
+- Nenhuma conta tem acesso de gestor no site oficial nem na API pública.
 
 ## Regras validadas no servidor
 
@@ -64,7 +56,7 @@ função de gestão, nem chamando a API diretamente.
   enviado ao cliente.
 - O salto é conferido pelo tempo da rodada no servidor: pular depois da
   queda não garante pontos.
-- Configurações do gestor valem para as próximas rodadas, sem alterar uma
+- Configurações gravadas valem para as próximas rodadas, sem alterar uma
   rodada em andamento.
 
 ## Repositório
