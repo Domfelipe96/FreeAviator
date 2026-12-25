@@ -12,28 +12,119 @@
   <meta property="og:url" content="https://domfelipe96.github.io/FreeAviator/">
   <title>FreeAviator — jogo gratuito de pontos</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261225-0905">
+  <link rel="stylesheet" href="styles.css?v=20261225-0915">
 </head>
 <body>
   <main class="pagina">
+    <h1 class="oculto">FreeAviator</h1>
     <header class="topo">
       <div class="marca">
-        <img src="favicon.svg" alt="" width="44" height="44">
-        <div>
-          <h1>FreeAviator</h1>
-          <p>Jogo 100% gratuito · só pontos · sem dinheiro e sem prêmios</p>
-        </div>
+        <span class="seloGratuito">100% gratuito</span>
+        <p>Só pontos para ranking · sem dinheiro · sem prêmios</p>
       </div>
-      <div class="recorde oculto" id="recordeCaixa" aria-live="polite">
-        <span id="jogadorNome">Recorde</span>
-        <strong id="recorde">0 pontos</strong>
+      <div class="recorde oculto" id="recordeCaixa">
+        <span id="jogadorNome"></span>
+        <span class="seloGestor oculto" id="seloGestor">Gestor</span>
+        <button type="button" class="botaoSair" id="sair">Sair</button>
       </div>
     </header>
 
     <p id="avisoApi" class="aviso oculto" role="status"></p>
     <p id="mensagem" class="mensagem oculto" role="alert"></p>
 
-    <section id="autenticacao" class="cartao">
+    <section class="ceu" id="palco" aria-label="Área do jogo">
+      <svg class="palcoSvg" viewBox="0 0 400 280" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="gradRastro" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#e10600" stop-opacity="0.28"/>
+            <stop offset="1" stop-color="#e10600" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        <g stroke="#ffffff" stroke-opacity="0.05" stroke-width="1">
+            <line x1="50" y1="0" x2="50" y2="280"/>
+            <line x1="100" y1="0" x2="100" y2="280"/>
+            <line x1="150" y1="0" x2="150" y2="280"/>
+            <line x1="200" y1="0" x2="200" y2="280"/>
+            <line x1="250" y1="0" x2="250" y2="280"/>
+            <line x1="300" y1="0" x2="300" y2="280"/>
+            <line x1="350" y1="0" x2="350" y2="280"/>
+            <line x1="0" y1="50" x2="400" y2="50"/>
+            <line x1="0" y1="100" x2="400" y2="100"/>
+            <line x1="0" y1="150" x2="400" y2="150"/>
+            <line x1="0" y1="200" x2="400" y2="200"/>
+            <line x1="0" y1="250" x2="400" y2="250"/>
+        </g>
+            <circle cx="36" cy="34" r="1.8" fill="#ffffff" opacity="0.61"/>
+            <circle cx="96" cy="58" r="1.1" fill="#ffffff" opacity="0.4"/>
+            <circle cx="150" cy="26" r="1.8" fill="#ffffff" opacity="0.5"/>
+            <circle cx="212" cy="44" r="1.1" fill="#ffffff" opacity="0.32"/>
+            <circle cx="268" cy="22" r="1.8" fill="#ffffff" opacity="0.55"/>
+            <circle cx="326" cy="52" r="1.1" fill="#ffffff" opacity="0.38"/>
+            <circle cx="368" cy="30" r="1.8" fill="#ffffff" opacity="0.48"/>
+            <circle cx="64" cy="96" r="1.1" fill="#ffffff" opacity="0.25"/>
+            <circle cx="188" cy="84" r="1.8" fill="#ffffff" opacity="0.42"/>
+            <circle cx="302" cy="96" r="1.1" fill="#ffffff" opacity="0.3"/>
+            <circle cx="356" cy="118" r="1.8" fill="#ffffff" opacity="0.36"/>
+            <circle cx="120" cy="122" r="1.1" fill="#ffffff" opacity="0.28"/>
+        <path id="rastroArea" d="" fill="url(#gradRastro)"/>
+        <path id="rastroLinha" d="" fill="none" stroke="#e10600" stroke-width="3" stroke-linecap="round"/>
+        <line x1="0" y1="262" x2="400" y2="262" stroke="#3a3a44" stroke-width="2"/>
+            <rect x="6" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="48" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="90" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="132" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="174" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="216" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="258" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="300" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="342" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+            <rect x="384" y="268" width="20" height="3" rx="1.5" fill="#ffffff" opacity="0.18"/>
+        <polygon id="explosao" class="oculto" points="36.0,0.0 16.7,3.3 33.3,13.8 14.1,9.4 25.5,25.5 9.4,14.1 13.8,33.3 3.3,16.7 0.0,36.0 -3.3,16.7 -13.8,33.3 -9.4,14.1 -25.5,25.5 -14.1,9.4 -33.3,13.8 -16.7,3.3 -36.0,0.0 -16.7,-3.3 -33.3,-13.8 -14.1,-9.4 -25.5,-25.5 -9.4,-14.1 -13.8,-33.3 -3.3,-16.7 -0.0,-36.0 3.3,-16.7 13.8,-33.3 9.4,-14.1 25.5,-25.5 14.1,-9.4 33.3,-13.8 16.7,-3.3" fill="#ffb020" opacity="0.55" transform="translate(66 232)"/>
+        <g id="aviao" transform="translate(66 232) rotate(-4)">
+          <path d="M-44 -4 L-58 -25 Q-60 -30 -53 -28 L-30 -12 Z" fill="#8f0400"/>
+          <path d="M-36 10 L-50 25 Q-53 29 -46 28 L-24 13 Z" fill="#8f0400"/>
+          <path d="M-54 6 Q-32 -10 16 -12 L42 -7 Q56 -3 52 4 Q48 11 28 12 L-34 12 Q-52 12 -54 6 Z" fill="#e10600" stroke="#ff7a70" stroke-width="1.6"/>
+          <path d="M-8 11 L6 31 Q10 35 15 28 L13 11 Z" fill="#b00500" stroke="#ff7a70" stroke-width="1.2"/>
+          <path d="M-50 8 Q0 14 50 5" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="2.4" stroke-linecap="round"/>
+          <ellipse cx="29" cy="-4" rx="13" ry="6" fill="#cfe9ff" opacity="0.95"/>
+          <circle cx="6" cy="-3" r="2.6" fill="#ffffff" opacity="0.85"/>
+          <circle cx="-7" cy="-2" r="2.6" fill="#ffffff" opacity="0.85"/>
+          <circle cx="-20" cy="-1" r="2.6" fill="#ffffff" opacity="0.85"/>
+        </g>
+      </svg>
+      <p class="multiplicador" id="multiplicador">1,00x</p>
+      <p class="estado" id="estado">0 pontos nesta rodada</p>
+      <p class="seloResultado oculto" id="seloResultado"></p>
+          <svg id="paraquedista" class="paraquedista oculto" viewBox="0 0 180 220" role="img" aria-label="Bonequinho de roupa azul escura descendo com paraquedas amarelo">
+        <path d="M10 60 Q90 -24 170 60 Q150 42 130 60 Q110 42 90 60 Q70 42 50 60 Q30 42 10 60Z" fill="#ffd60a"/>
+        <path d="M50 60 Q58 12 90 2 Q80 32 90 60 Q70 42 50 60Z" fill="#ffea00"/>
+        <path d="M130 60 Q122 12 90 2 Q100 32 90 60 Q110 42 130 60Z" fill="#f5c400"/>
+        <path d="M10 60 Q30 42 50 60 Q42 24 66 8 Q34 18 10 60Z" fill="#ffe45e"/>
+        <path d="M170 60 Q150 42 130 60 Q138 24 114 8 Q146 18 170 60Z" fill="#eab308"/>
+        <path d="M10 60 Q90 34 170 60" fill="none" stroke="#b8860b" stroke-width="3"/>
+        <path d="M50 60 Q62 28 90 2 M130 60 Q118 28 90 2 M90 60 L90 2" fill="none" stroke="#b8860b" stroke-width="2"/>
+        <path d="M12 60 L70 118 M50 60 L79 118 M90 60 L90 118 M130 60 L101 118 M168 60 L110 118" stroke="#ffe45e" stroke-width="2.5"/>
+        <circle cx="90" cy="128" r="16" fill="#f1c27d"/>
+        <path d="M73 126 Q74 105 90 105 Q106 105 107 126 L100 126 Q98 114 90 114 Q82 114 80 126Z" fill="#0b1d3a"/>
+        <path d="M73 118 Q90 108 107 118" fill="none" stroke="#1d4e89" stroke-width="4"/>
+        <rect x="76" y="123" width="28" height="10" rx="5" fill="#0b1d3a"/>
+        <rect x="79" y="125" width="9" height="6" rx="3" fill="#90e0ef"/>
+        <rect x="92" y="125" width="9" height="6" rx="3" fill="#90e0ef"/>
+        <path d="M84 139 Q90 143 96 139" fill="none" stroke="#7f4f24" stroke-width="2" stroke-linecap="round"/>
+        <path d="M74 146 Q90 137 106 146 L110 180 L70 180Z" fill="#0b2a5b"/>
+        <path d="M74 146 L58 120 M106 146 L122 120" stroke="#0b2a5b" stroke-width="12" stroke-linecap="round"/>
+        <circle cx="57" cy="118" r="7" fill="#081c3d"/>
+        <circle cx="123" cy="118" r="7" fill="#081c3d"/>
+        <path d="M78 146 L102 180 M102 146 L78 180" stroke="#123f7b" stroke-width="6"/>
+        <rect x="84" y="158" width="12" height="10" rx="2" fill="#081c3d" stroke="#1d4e89"/>
+        <path d="M72 164 L82 164 M98 164 L108 164" stroke="#1d4e89" stroke-width="3"/>
+        <path d="M79 180 L70 206 M101 180 L111 206" stroke="#0b2a5b" stroke-width="13" stroke-linecap="round"/>
+        <path d="M76 192 L84 192 M98 192 L106 192" stroke="#1d4e89" stroke-width="3"/>
+        <path d="M58 208 L78 208 M103 208 L123 208" stroke="#081c3d" stroke-width="9" stroke-linecap="round"/>
+      </svg>
+    </section>
+
+    <section id="autenticacao" class="cartao cartaoAuth">
       <div class="abas" role="tablist" aria-label="Entrar ou criar conta">
         <button type="button" class="aba ativa" data-auth-tab="entrar">Entrar</button>
         <button type="button" class="aba" data-auth-tab="criar">Criar conta</button>
@@ -78,7 +169,7 @@
         <button class="acao" type="submit">Redefinir senha</button>
         <button type="button" class="linkBotao voltarEntrar">Voltar para entrar</button>
       </form>
-      <p class="ajuda">Somente quem tem cadastro joga. Sua senha nunca fica guardada neste aparelho.</p>
+      <p class="ajuda">Somente quem tem cadastro joga. Sua sessão fica lembrada neste aparelho, sem guardar sua senha.</p>
     </section>
 
     <section id="jogo" class="oculto">
@@ -86,60 +177,23 @@
         <button type="button" class="aba ativa" data-tab="jogar">Jogar</button>
         <button type="button" class="aba" data-tab="ranking">Ranking</button>
         <button type="button" class="aba oculto" id="abaGestao" data-tab="gestao">Gestão</button>
-        <button type="button" class="aba sair" id="sair">Sair</button>
       </nav>
 
       <div id="painelJogar">
-        <section class="ceu" aria-label="Área do jogo">
-          <div class="estrelas" aria-hidden="true"></div>
-          <p class="multiplicador" id="multiplicador">0 pontos</p>
-          <p class="estado" id="estado">Aperte Decolar para começar a rodada.</p>
-          <svg id="aviao" class="aviao" viewBox="0 0 220 90" role="img" aria-label="Aviãozinho vermelho">
-        <path d="M12 52 Q70 34 150 34 L196 40 Q214 44 208 54 Q202 64 176 64 L70 64 Q28 64 12 52Z" fill="#d90429"/>
-        <path d="M84 38 L112 12 Q120 5 128 12 L126 36Z" fill="#ef233c"/>
-        <path d="M92 62 L122 86 Q130 90 134 82 L128 62Z" fill="#a4161a"/>
-        <path d="M24 50 L8 28 Q6 20 16 24 L44 42Z" fill="#ef233c"/>
-        <path d="M30 60 L16 78 Q14 85 23 82 L50 64Z" fill="#a4161a"/>
-        <ellipse cx="160" cy="47" rx="17" ry="9" fill="#caf0f8"/>
-        <circle cx="126" cy="48" r="6" fill="#caf0f8"/>
-        <circle cx="108" cy="49" r="6" fill="#caf0f8"/>
-        <circle cx="90" cy="50" r="6" fill="#caf0f8"/>
-        <path d="M12 52 Q70 64 208 54" fill="none" stroke="#ffb3c1" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-          <svg id="paraquedista" class="paraquedista oculto" viewBox="0 0 180 220" role="img" aria-label="Bonequinho de roupa azul escura descendo com paraquedas amarelo">
-        <path d="M10 60 Q90 -24 170 60 Q150 42 130 60 Q110 42 90 60 Q70 42 50 60 Q30 42 10 60Z" fill="#ffd60a"/>
-        <path d="M50 60 Q58 12 90 2 Q80 32 90 60 Q70 42 50 60Z" fill="#ffea00"/>
-        <path d="M130 60 Q122 12 90 2 Q100 32 90 60 Q110 42 130 60Z" fill="#f5c400"/>
-        <path d="M10 60 Q30 42 50 60 Q42 24 66 8 Q34 18 10 60Z" fill="#ffe45e"/>
-        <path d="M170 60 Q150 42 130 60 Q138 24 114 8 Q146 18 170 60Z" fill="#eab308"/>
-        <path d="M10 60 Q90 34 170 60" fill="none" stroke="#b8860b" stroke-width="3"/>
-        <path d="M50 60 Q62 28 90 2 M130 60 Q118 28 90 2 M90 60 L90 2" fill="none" stroke="#b8860b" stroke-width="2"/>
-        <path d="M12 60 L70 118 M50 60 L79 118 M90 60 L90 118 M130 60 L101 118 M168 60 L110 118" stroke="#ffe45e" stroke-width="2.5"/>
-        <circle cx="90" cy="128" r="16" fill="#f1c27d"/>
-        <path d="M73 126 Q74 105 90 105 Q106 105 107 126 L100 126 Q98 114 90 114 Q82 114 80 126Z" fill="#0b1d3a"/>
-        <path d="M73 118 Q90 108 107 118" fill="none" stroke="#1d4e89" stroke-width="4"/>
-        <rect x="76" y="123" width="28" height="10" rx="5" fill="#0b1d3a"/>
-        <rect x="79" y="125" width="9" height="6" rx="3" fill="#90e0ef"/>
-        <rect x="92" y="125" width="9" height="6" rx="3" fill="#90e0ef"/>
-        <path d="M84 139 Q90 143 96 139" fill="none" stroke="#7f4f24" stroke-width="2" stroke-linecap="round"/>
-        <path d="M74 146 Q90 137 106 146 L110 180 L70 180Z" fill="#0b2a5b"/>
-        <path d="M74 146 L58 120 M106 146 L122 120" stroke="#0b2a5b" stroke-width="12" stroke-linecap="round"/>
-        <circle cx="57" cy="118" r="7" fill="#081c3d"/>
-        <circle cx="123" cy="118" r="7" fill="#081c3d"/>
-        <path d="M78 146 L102 180 M102 146 L78 180" stroke="#123f7b" stroke-width="6"/>
-        <rect x="84" y="158" width="12" height="10" rx="2" fill="#081c3d" stroke="#1d4e89"/>
-        <path d="M72 164 L82 164 M98 164 L108 164" stroke="#1d4e89" stroke-width="3"/>
-        <path d="M79 180 L70 206 M101 180 L111 206" stroke="#0b2a5b" stroke-width="13" stroke-linecap="round"/>
-        <path d="M76 192 L84 192 M98 192 L106 192" stroke="#1d4e89" stroke-width="3"/>
-        <path d="M58 208 L78 208 M103 208 L123 208" stroke="#081c3d" stroke-width="9" stroke-linecap="round"/>
-      </svg>
-          <div class="chao" aria-hidden="true"></div>
+        <section class="resultado oculto" id="resultadoRodada" aria-live="polite">
+          <p class="resultadoTitulo" id="resultadoTitulo"></p>
+          <p class="resultadoRecorde oculto" id="resultadoRecorde">Novo recorde!</p>
         </section>
         <button id="acao" class="acao" type="button">Decolar</button>
-        <p class="ajuda" id="regraPontos">1,00x = 100 pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.</p>
-        <section class="cartao">
-          <h2>Suas últimas rodadas</h2>
-          <ul id="historico" class="historico"><li>Nenhuma rodada ainda. Boa decolagem!</li></ul>
+        <p class="ajuda" id="regraPontos">Cada rodada começa em 0 pontos. Decolou, o botão vira Pular: pule de paraquedas antes da queda para garantir os pontos — se cair sem pular, a rodada vale 0. 1,00x = 100 pontos · 2,50x = 250 pontos · 10x = 1.000 pontos.</p>
+        <section class="estatisticas" aria-label="Suas estatísticas">
+          <div class="estatistica"><strong class="valorRecorde" id="recorde">0</strong><span>Maior pontuação</span></div>
+          <div class="estatistica"><strong id="statRodadas">0</strong><span>Rodadas</span></div>
+          <div class="estatistica"><strong id="statUltima">—</strong><span>Última rodada</span></div>
+        </section>
+        <section class="historicoSecao">
+          <h2>Histórico das minhas rodadas</h2>
+          <ul id="historico" class="historico"><li class="historicoVazio">Nenhuma rodada ainda. Boa decolagem!</li></ul>
         </section>
       </div>
 
@@ -211,7 +265,7 @@
       <p><a href="https://github.com/Domfelipe96/FreeAviator">Código e documentação no GitHub</a></p>
     </footer>
   </main>
-  <script src="config.js?v=20261225-0905" defer></script>
-  <script src="app.js?v=20261225-0905" defer></script>
+  <script src="config.js?v=20261225-0915" defer></script>
+  <script src="app.js?v=20261225-0915" defer></script>
 </body>
 </html>
