@@ -21,6 +21,7 @@ let pontosPorX = 100;
 let animacao = 0;
 let consultaQueda = 0;
 let rankingAmigos = false;
+let recordeAnterior = null;
 
 function mostrarMensagem(texto, erro = true) {
   mensagem.textContent = texto;
@@ -67,13 +68,17 @@ function aplicarEstado(data) {
   $("autenticacao").classList.add("oculto");
   $("jogo").classList.remove("oculto");
   $("recordeCaixa").classList.remove("oculto");
-  $("jogadorNome").textContent = estado.me.role === "manager"
-    ? `${estado.me.nickname} · Gestor`
-    : estado.me.nickname;
-  $("recorde").textContent = `${estado.me.bestPoints} pontos`;
+  $("jogadorNome").textContent = estado.me.nickname;
+  $("seloGestor").classList.toggle("oculto", estado.me.role !== "manager");
+  $("recorde").textContent = estado.me.bestPoints.toLocaleString("pt-BR");
+  recordeAnterior = estado.me.bestPoints;
+  $("statRodadas").textContent = (estado.me.roundsPlayed || 0).toLocaleString("pt-BR");
+  const ultima = estado.history && estado.history[0];
+  $("statUltima").textContent = ultima ? `${ultima.points.toLocaleString("pt-BR")} pts` : "—";
   pontosPorX = estado.settings.pointsPerX;
   $("regraPontos").textContent =
-    `1,00x = ${pontosPorX} pontos. Pule antes da queda para garantir os pontos; se cair sem pular, a rodada vale 0.`;
+    `Cada rodada começa em 0 pontos. Decolou, o botão vira Pular: pule de paraquedas antes da queda para garantir os pontos — se cair sem pular, a rodada vale 0. ` +
+    `1,00x = ${pontosPorX.toLocaleString("pt-BR")} pontos · 2,50x = ${Math.floor(2.5 * pontosPorX).toLocaleString("pt-BR")} pontos · 10x = ${(10 * pontosPorX).toLocaleString("pt-BR")} pontos.`;
   if (estado.settings.maintenance) {
     $("estado").textContent = estado.settings.maintenanceMessage || "Jogo pausado para manutenção.";
   }
@@ -91,15 +96,41 @@ function renderHistorico() {
   lista.replaceChildren();
   if (!estado.history.length) {
     const item = document.createElement("li");
+    item.className = "historicoVazio";
     item.textContent = "Nenhuma rodada ainda. Boa decolagem!";
     lista.append(item);
     return;
   }
+  let recordeMarcado = false;
   for (const rodada of estado.history) {
     const item = document.createElement("li");
-    item.textContent = rodada.jumped
-      ? `Pulou em ${formatarMultiplicador(rodada.multiplier)} e garantiu ${rodada.points} pontos.`
-      : `O avião caiu em ${formatarMultiplicador(rodada.multiplier)} sem salto: 0 pontos.`;
+    const selo = document.createElement("span");
+    selo.className = `selo ${rodada.jumped ? "seloPulou" : "seloCaiu"}`;
+    selo.textContent = rodada.jumped ? "Pulou" : "Caiu";
+    item.append(selo);
+    if (!recordeMarcado && rodada.jumped && rodada.points > 0 &&
+        rodada.points === estado.me.bestPoints) {
+      const seloRecorde = document.createElement("span");
+      seloRecorde.className = "selo seloRecorde";
+      seloRecorde.textContent = "Recorde";
+      item.append(seloRecorde);
+      recordeMarcado = true;
+    }
+    const texto = document.createElement("span");
+    texto.textContent = formatarMultiplicador(rodada.multiplier);
+    item.append(texto);
+    const pts = document.createElement("span");
+    pts.className = "pts";
+    pts.textContent = `${rodada.points.toLocaleString("pt-BR")} pts`;
+    item.append(pts);
+    if (rodada.finishedAt) {
+      const data = document.createElement("span");
+      data.className = "data";
+      data.textContent = new Date(rodada.finishedAt).toLocaleString("pt-BR", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+      });
+      item.append(data);
+    }
     lista.append(item);
   }
 }
@@ -266,7 +297,9 @@ $("sair").addEventListener("click", async () => {
   try { await api("/api/logout", { method: "POST", body: {} }); } catch { /* sessão local sai de qualquer forma */ }
   token = "";
   estado = null;
+  recordeAnterior = null;
   localStorage.removeItem(TOKEN_KEY);
+  palcoParado();
   $("jogo").classList.add("oculto");
   $("recordeCaixa").classList.add("oculto");
   $("autenticacao").classList.remove("oculto");
@@ -305,16 +338,38 @@ $("formZerar").addEventListener("submit", (event) => enviarFormulario(event, asy
   mostrarMensagem(data.message, false);
 }));
 
-function desenharAviao(multiplicador) {
-  const progresso = Math.min(Math.log(Math.max(multiplicador, 1)) / Math.log(14), 1);
-  const x = progresso * Math.min(window.innerWidth * 0.48, 420);
-  const y = -progresso * 150 + Math.sin(performance.now() / 280) * 5;
-  $("aviao").style.transform = `translate(${x}px, ${y}px) rotate(${-progresso * 10}deg)`;
+function posicaoAviao(multiplicador) {
+  const frac = Math.min(1.35, Math.log(Math.max(multiplicador, 1)) / Math.log(12));
+  return {
+    x: 66 + 262 * Math.pow(frac, 0.8),
+    y: 232 - 172 * Math.min(frac, 1.05),
+  };
+}
+
+function desenharAviao(multiplicador, angulo = -16, deslocaY = 0) {
+  const { x, y } = posicaoAviao(multiplicador);
+  $("aviao").setAttribute("transform", `translate(${x} ${y + deslocaY}) rotate(${angulo})`);
+  const controleX = 66 + 0.55 * (x - 66);
+  const curva = `M66 232 Q${controleX} 226 ${x} ${y}`;
+  const mostrarRastro = multiplicador > 1.01;
+  $("rastroLinha").setAttribute("d", mostrarRastro ? curva : "");
+  $("rastroArea").setAttribute("d", mostrarRastro ? `${curva} L${x} 262 L66 262 Z` : "");
+  return { x, y };
+}
+
+function palcoParado() {
+  desenharAviao(1, -4);
+  $("explosao").classList.add("oculto");
+  $("paraquedista").classList.add("oculto");
+  $("multiplicador").textContent = "1,00x";
+  $("multiplicador").className = "multiplicador";
+  $("estado").textContent = "0 pontos nesta rodada";
+  $("seloResultado").classList.add("oculto");
 }
 
 function animarSalto() {
   const paraquedista = $("paraquedista");
-  const ceu = $("aviao").parentElement.getBoundingClientRect();
+  const ceu = $("palco").getBoundingClientRect();
   const aviao = $("aviao").getBoundingClientRect();
   paraquedista.classList.remove("oculto");
   const xInicial = aviao.left - ceu.left + aviao.width * 0.35;
@@ -322,7 +377,7 @@ function animarSalto() {
   const comeco = performance.now();
   function passo(agora) {
     const segundos = (agora - comeco) / 1000;
-    const descida = Math.min(segundos * 95, Math.max(ceu.height - yInicial - 190, 0));
+    const descida = Math.min(segundos * 70, Math.max(ceu.height - yInicial - 110, 30));
     const balanco = Math.sin(segundos * 2.4) * 18;
     paraquedista.style.transform =
       `translate(${xInicial + balanco}px, ${yInicial + descida}px) rotate(${Math.sin(segundos * 2.4) * 5}deg)`;
@@ -337,14 +392,38 @@ function encerrarNaTela(data) {
   cancelAnimationFrame(animacao);
   clearInterval(consultaQueda);
   const botao = $("acao");
-  botao.textContent = "Decolar de novo";
+  botao.textContent = "Decolar";
   botao.classList.remove("pular");
   botao.disabled = false;
   if (data.round) {
-    $("multiplicador").textContent = `${data.round.points} pontos`;
-    $("estado").textContent = data.crashed || data.status === "crashed"
+    const caiu = data.crashed || data.status === "crashed";
+    $("multiplicador").textContent = formatarMultiplicador(data.round.multiplier);
+    $("multiplicador").className = `multiplicador ${caiu ? "caiu" : "pulou"}`;
+    $("estado").textContent = caiu
+      ? "0 pontos nesta rodada"
+      : `${data.round.points.toLocaleString("pt-BR")} pontos garantidos`;
+    const selo = $("seloResultado");
+    selo.textContent = caiu ? "Caiu!" : "Pulou!";
+    selo.className = `seloResultado ${caiu ? "caiu" : "pulou"}`;
+    $("resultadoTitulo").textContent = caiu
       ? `O avião caiu em ${formatarMultiplicador(data.round.multiplier)}. Rodada de 0 pontos, recorde mantido.`
-      : `Você pulou em ${formatarMultiplicador(data.round.multiplier)} e garantiu ${data.round.points} pontos.`;
+      : `Você pulou em ${formatarMultiplicador(data.round.multiplier)} e garantiu ${data.round.points.toLocaleString("pt-BR")} pontos.`;
+    const novoRecorde = !caiu && recordeAnterior !== null &&
+      data.round.points > recordeAnterior;
+    $("resultadoRecorde").classList.toggle("oculto", !novoRecorde);
+    $("resultadoRodada").classList.remove("oculto");
+    if (caiu) {
+      const { x, y } = desenharAviao(data.round.multiplier, 34, 16);
+      const explosao = $("explosao");
+      explosao.setAttribute("transform", `translate(${x} ${y + 16})`);
+      explosao.classList.remove("oculto");
+      const palco = $("palco");
+      palco.classList.remove("treme");
+      void palco.offsetWidth;
+      palco.classList.add("treme");
+    } else {
+      desenharAviao(data.round.multiplier, -8);
+    }
   }
   aplicarEstado(data);
   // Ranking/histórico atualizam em segundo plano, sem travar o fim da rodada.
@@ -355,8 +434,9 @@ function quadro(agora) {
   if (!voando) return;
   const multiplicador = Math.exp(((agora - inicioLocal) / 1000) * velocidade);
   const pontos = Math.floor(multiplicador * pontosPorX);
-  $("multiplicador").textContent = `${formatarMultiplicador(multiplicador)} · ${pontos} pontos`;
-  $("acao").textContent = `Pular e garantir ${pontos} pontos`;
+  $("multiplicador").textContent = formatarMultiplicador(multiplicador);
+  $("estado").textContent = `${pontos.toLocaleString("pt-BR")} pontos se pular agora`;
+  $("acao").textContent = `Pular · ${pontos.toLocaleString("pt-BR")} pontos`;
   desenharAviao(multiplicador);
   animacao = requestAnimationFrame(quadro);
 }
@@ -371,9 +451,15 @@ async function decolar() {
   inicioLocal = performance.now() - (performance.now() - pedidoEm) / 2;
   voando = true;
   $("paraquedista").classList.add("oculto");
-  $("aviao").style.transform = "";
+  $("explosao").classList.add("oculto");
+  $("resultadoRodada").classList.add("oculto");
+  $("seloResultado").classList.add("oculto");
+  $("multiplicador").className = "multiplicador";
+  $("multiplicador").textContent = "1,00x";
+  desenharAviao(1, -16);
   $("acao").classList.add("pular");
-  $("estado").textContent = "Voando... pule de paraquedas antes da queda!";
+  $("acao").textContent = "Pular · 0 pontos";
+  $("estado").textContent = "0 pontos se pular agora";
   animacao = requestAnimationFrame(quadro);
   const rodadaConsultada = rodadaId;
   consultaQueda = setInterval(async () => {
@@ -383,7 +469,6 @@ async function decolar() {
       // Ignora resposta atrasada se o salto já encerrou esta rodada.
       if (!voando || rodadaId !== rodadaConsultada) return;
       if (estadoRodada.status === "crashed") {
-        $("aviao").style.transform += " rotate(38deg) translateY(90px)";
         encerrarNaTela(estadoRodada);
       }
     } catch { /* a próxima consulta tenta de novo */ }
@@ -401,9 +486,14 @@ async function pular() {
   clearInterval(consultaQueda);
   cancelAnimationFrame(animacao);
   animarSalto();
-  desenharAviao(8);
-  $("multiplicador").textContent = `${pontosToque} pontos`;
-  $("estado").textContent = `Você pulou em ${formatarMultiplicador(multiplicadorToque)}! Confirmando...`;
+  desenharAviao(multiplicadorToque, -8);
+  $("multiplicador").textContent = formatarMultiplicador(multiplicadorToque);
+  $("multiplicador").className = "multiplicador pulou";
+  $("estado").textContent =
+    `Saltou de paraquedas · ${pontosToque.toLocaleString("pt-BR")} pontos · confirmando…`;
+  const selo = $("seloResultado");
+  selo.textContent = "Pulou!";
+  selo.className = "seloResultado pulou";
   const data = await api("/api/rounds/jump", {
     method: "POST",
     body: { roundId: rodadaAtual, pressedElapsedMs: apertadoEmMs },
