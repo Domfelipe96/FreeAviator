@@ -1,7 +1,7 @@
 "use strict";
 
 // FreeAviator no GitHub Pages: somente com cadastro.
-// Conta, ranking, histórico, gestor e rodadas são validados no backend.
+// Conta, ranking, histórico e rodadas são validados no backend. Gestor só no espaço do Muse.
 
 const config = window.FREEAVIATOR_CONFIG || {};
 const API_URL = String(config.API_URL || "").replace(/\/$/, "");
@@ -69,7 +69,6 @@ function aplicarEstado(data) {
   $("jogo").classList.remove("oculto");
   $("recordeCaixa").classList.remove("oculto");
   $("jogadorNome").textContent = estado.me.nickname;
-  $("seloGestor").classList.toggle("oculto", estado.me.role !== "manager");
   $("recorde").textContent = estado.me.bestPoints.toLocaleString("pt-BR");
   recordeAnterior = estado.me.bestPoints;
   $("statRodadas").textContent = (estado.me.roundsPlayed || 0).toLocaleString("pt-BR");
@@ -82,13 +81,8 @@ function aplicarEstado(data) {
   if (estado.settings.maintenance) {
     $("estado").textContent = estado.settings.maintenanceMessage || "Jogo pausado para manutenção.";
   }
-  const podeGestao = estado.me.role === "manager" || estado.me.canActivateManager;
-  $("abaGestao").classList.toggle("oculto", !podeGestao);
-  $("ativarGestorCaixa").classList.toggle("oculto", estado.me.role === "manager");
-  $("configuracoesGestor").classList.toggle("oculto", estado.me.role !== "manager");
   renderHistorico();
   renderRanking();
-  if (estado.me.role === "manager") carregarGestao().catch(() => {});
 }
 
 function renderHistorico() {
@@ -170,24 +164,6 @@ function renderRanking() {
   }
 }
 
-async function carregarGestao() {
-  const data = await api("/api/manager/overview");
-  $("configVelocidade").value = data.settings.speed;
-  $("configQuedas").value = data.settings.crashFrequency;
-  $("configPontos").value = data.settings.pointsPerX;
-  $("configManutencao").checked = data.settings.maintenance;
-  $("configMensagem").value = data.settings.maintenanceMessage || "";
-  $("statusRecuperacao").textContent = data.recoveryAvailable
-    ? "Recuperação de senha por e-mail: ativa."
-    : "Recuperação de senha por e-mail: aguardando configuração da Brevo no servidor.";
-  const caixa = $("listaContas");
-  caixa.replaceChildren();
-  for (const conta of data.accounts) {
-    const linha = document.createElement("p");
-    linha.textContent = `${conta.nickname} · ${conta.email} · ${conta.role === "manager" ? "Gestor" : "Jogador"} · recorde ${conta.bestPoints} · ${conta.roundsPlayed} rodadas`;
-    caixa.append(linha);
-  }
-}
 
 function mostrarAuth(qual) {
   for (const id of ["formEntrar", "formCriar", "formRecuperar", "formNovaSenha"]) {
@@ -276,7 +252,6 @@ document.querySelectorAll("[data-tab]").forEach((aba) => {
       item.classList.toggle("ativa", item === aba));
     $("painelJogar").classList.toggle("oculto", aba.dataset.tab !== "jogar");
     $("painelRanking").classList.toggle("oculto", aba.dataset.tab !== "ranking");
-    $("painelGestao").classList.toggle("oculto", aba.dataset.tab !== "gestao");
   });
 });
 
@@ -306,37 +281,6 @@ $("sair").addEventListener("click", async () => {
   mostrarAuth("formEntrar");
 });
 
-$("formAtivarGestor").addEventListener("submit", (event) => enviarFormulario(event, async () => {
-  aplicarEstado(await api("/api/manager/activate", {
-    method: "POST",
-    body: { activationCode: $("codigoAtivacao").value },
-  }));
-  mostrarMensagem("Acesso de gestor ativado.", false);
-}));
-
-$("formConfiguracoes").addEventListener("submit", (event) => enviarFormulario(event, async () => {
-  await api("/api/manager/settings", {
-    method: "POST",
-    body: {
-      speed: $("configVelocidade").value,
-      crashFrequency: $("configQuedas").value,
-      pointsPerX: Number($("configPontos").value),
-      maintenance: $("configManutencao").checked,
-      maintenanceMessage: $("configMensagem").value,
-    },
-  });
-  aplicarEstado(await api("/api/state"));
-  mostrarMensagem("Configurações salvas para as próximas rodadas.", false);
-}));
-
-$("formZerar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
-  const data = await api("/api/manager/reset-ranking", {
-    method: "POST",
-    body: { confirmation: $("confirmacaoZerar").value },
-  });
-  aplicarEstado(await api("/api/state"));
-  mostrarMensagem(data.message, false);
-}));
 
 function posicaoAviao(multiplicador) {
   const frac = Math.min(1.35, Math.log(Math.max(multiplicador, 1)) / Math.log(12));

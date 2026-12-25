@@ -12,7 +12,7 @@
   <meta property="og:url" content="https://domfelipe96.github.io/FreeAviator/">
   <title>FreeAviator — jogo gratuito de pontos</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261225-0915">
+  <link rel="stylesheet" href="styles.css?v=20261225-1605">
 </head>
 <body>
   <main class="pagina">
@@ -24,7 +24,6 @@
       </div>
       <div class="recorde oculto" id="recordeCaixa">
         <span id="jogadorNome"></span>
-        <span class="seloGestor oculto" id="seloGestor">Gestor</span>
         <button type="button" class="botaoSair" id="sair">Sair</button>
       </div>
     </header>
@@ -176,7 +175,6 @@
       <nav class="abas" aria-label="Áreas do jogo">
         <button type="button" class="aba ativa" data-tab="jogar">Jogar</button>
         <button type="button" class="aba" data-tab="ranking">Ranking</button>
-        <button type="button" class="aba oculto" id="abaGestao" data-tab="gestao">Gestão</button>
       </nav>
 
       <div id="painelJogar">
@@ -209,45 +207,6 @@
         </section>
       </div>
 
-      <div id="painelGestao" class="oculto">
-        <section class="cartao" id="ativarGestorCaixa">
-          <h2>Ativar acesso de gestor</h2>
-          <p>Esta conta pode virar gestora. Informe o código de ativação configurado pelo dono no servidor.</p>
-          <form id="formAtivarGestor" class="formulario">
-            <label>Código de ativação <input id="codigoAtivacao" type="password" autocomplete="off" required></label>
-            <button class="acao" type="submit">Ativar gestor</button>
-          </form>
-        </section>
-
-        <section class="cartao oculto" id="configuracoesGestor">
-          <h2>Configurações do jogo</h2>
-          <form id="formConfiguracoes" class="formulario">
-            <label>Velocidade do voo
-              <select id="configVelocidade">
-                <option value="lento">Lento</option><option value="normal">Normal</option><option value="rapido">Rápido</option>
-              </select>
-            </label>
-            <label>Frequência das quedas
-              <select id="configQuedas">
-                <option value="menos">Menos frequentes</option><option value="equilibradas">Equilibradas</option><option value="mais">Mais frequentes</option>
-              </select>
-            </label>
-            <label>Pontos por 1,00x <input id="configPontos" type="number" min="10" max="1000" step="1" required></label>
-            <label class="check"><input id="configManutencao" type="checkbox"> Pausar o jogo para manutenção</label>
-            <label>Mensagem de manutenção <input id="configMensagem" maxlength="200"></label>
-            <button class="acao" type="submit">Salvar configurações</button>
-          </form>
-          <p id="statusRecuperacao"></p>
-          <h3>Contas cadastradas</h3>
-          <div id="listaContas" class="contas"></div>
-          <h3>Zerar ranking</h3>
-          <p>Apaga ranking e histórico de todo mundo, preservando as contas.</p>
-          <form id="formZerar" class="formulario">
-            <label>Digite ZERAR para confirmar <input id="confirmacaoZerar" autocomplete="off" required></label>
-            <button class="acao perigo" type="submit">Zerar ranking e histórico</button>
-          </form>
-        </section>
-      </div>
     </section>
 
     <section class="cartao">
@@ -265,7 +224,7 @@
       <p><a href="https://github.com/Domfelipe96/FreeAviator">Código e documentação no GitHub</a></p>
     </footer>
   </main>
-  <script src="config.js?v=20261225-0915" defer></script>
-  <script src="app.js?v=20261225-0915" defer></script>
+  <script src="config.js?v=20261225-1605" defer></script>
+  <script src="app.js?v=20261225-1605" defer></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ Descreva a alteração e o motivo.
 - [ ] Sem conflitos com a `main` atualizada
 - [ ] Nenhum segredo, senha ou chave no código ou nos arquivos
 - [ ] Regras do jogo mantidas: gratuito, só pontos, 1,00x = 100 pontos
-- [ ] Validação no servidor mantida para login, gestor e rodadas
+- [ ] Validação no servidor mantida para login e rodadas
 - [ ] Documentação atualizada, se a mudança pede
 
 ## Evidências
