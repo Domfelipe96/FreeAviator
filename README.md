@@ -17,8 +17,9 @@ prêmios, sem depósito e sem prejuízo para o jogador.
   melhor pontuação por pessoa.
 - Conta com login e cadastro antes do jogo; ranking, histórico e recorde
   ficam ligados à conta.
-- Gestão somente no espaço do Muse; no site oficial todas as contas são
-  apenas jogador, sem aba ou acesso de gestor.
+- Conta única: espaço do Muse e site oficial usam o mesmo backend e o
+  mesmo banco, com um login só. Gestão somente no espaço; no site
+  oficial todas as contas são apenas jogador, sem aba ou acesso de gestor.
 - Visual com aviãozinho vermelho sobre fundo preto, com arte própria.
 
 ## Estado do projeto

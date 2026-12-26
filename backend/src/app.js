@@ -4,18 +4,30 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { hashPassword, verifyPassword, sha256, randomToken, safeEqual } = require("./security");
 
-const SPEEDS = { lento: 0.11, normal: 0.18, rapido: 0.27 };
+// Mesmos valores do espaço do Muse (conta única: o jogo se comporta
+// igual no espaço e no site oficial).
+const SPEEDS = { lento: 0.09, normal: 0.14, rapido: 0.22 };
 const CRASH_PROFILES = {
-  menos: { base: 1.35, scale: 2.6, exponent: 1.45 },
-  equilibradas: { base: 1.15, scale: 1.7, exponent: 1.3 },
-  mais: { base: 1.05, scale: 1.15, exponent: 1.12 },
+  menos: { base: 1.5, exponent: 0.85, min: 1.5 },
+  equilibradas: { base: 1.15, exponent: 0.7, min: 1.25 },
+  mais: { base: 1.1, exponent: 0.5, min: 1.15 },
 };
+const MAX_CRASH_MULTIPLIER = 30;
 const DEFAULT_SETTINGS = {
   speed: "lento",
+  speedAdjustPercent: 100,
   crashFrequency: "menos",
   pointsPerX: 100,
   maintenance: false,
   maintenanceMessage: "",
+};
+// Nomes usados pela tela de gestão do espaço -> nomes internos da API.
+const CRASH_FREQUENCY_ALIASES = {
+  menos: "menos",
+  menos_frequentes: "menos",
+  equilibradas: "equilibradas",
+  mais: "mais",
+  mais_frequentes: "mais",
 };
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const RESET_MS = 30 * 60 * 1000;
@@ -146,8 +158,20 @@ function createApp(options = {}) {
   function drawCrashMultiplier(frequency) {
     if (crashMultiplierForTest) return crashMultiplierForTest();
     const profile = CRASH_PROFILES[frequency] || CRASH_PROFILES.menos;
-    const random = Math.max(crypto.randomInt(1, 1000000) / 1000000, 0.0001);
-    return profile.base + Math.pow(-Math.log(1 - random), profile.exponent) * profile.scale;
+    const random = Math.min(crypto.randomInt(0, 1000000) / 1000000, 0.999999);
+    const crash = profile.base / Math.pow(1 - random, profile.exponent);
+    return Math.min(MAX_CRASH_MULTIPLIER, Math.max(profile.min, Math.floor(crash * 100) / 100));
+  }
+
+  function publicSettings(gameSettings) {
+    return {
+      speed: gameSettings.speed,
+      speedAdjustPercent: gameSettings.speedAdjustPercent ?? 100,
+      crashFrequency: gameSettings.crashFrequency,
+      pointsPerX: gameSettings.pointsPerX,
+      maintenance: Boolean(gameSettings.maintenance),
+      maintenanceMessage: gameSettings.maintenanceMessage || "",
+    };
   }
 
   async function finishRound(round, points, multiplier, jumped) {
@@ -194,13 +218,7 @@ function createApp(options = {}) {
       .sort((a, b) => b.bestPoints - a.bestPoints || b.bestMultiplier - a.bestMultiplier);
     return {
       me: publicAccount(account),
-      settings: {
-        speed: gameSettings.speed,
-        crashFrequency: gameSettings.crashFrequency,
-        pointsPerX: gameSettings.pointsPerX,
-        maintenance: gameSettings.maintenance,
-        maintenanceMessage: gameSettings.maintenanceMessage,
-      },
+      settings: publicSettings(gameSettings),
       ranking,
       history: history.map((round) => ({
         points: round.points,
@@ -310,6 +328,9 @@ function createApp(options = {}) {
         if (!account || !passwordOk) {
           return fail(res, 401, "invalid_credentials", "E-mail ou senha incorretos.", origin);
         }
+        if (String(account.passwordHash).startsWith("pbkdf2$")) {
+          await store.updateAccount(account.id, { passwordHash: await hashPassword(body.password) });
+        }
         const token = await createSession(account.id);
         return send(res, 200, { ok: true, token, ...(await stateFor(account)) }, origin);
       }
@@ -372,6 +393,160 @@ function createApp(options = {}) {
         return send(res, 200, { ok: true, message: "Senha redefinida. Entre com a nova senha." }, origin);
       }
 
+
+      // Ponte interna espaço do Muse -> API oficial (conta única).
+      // A gestão continua existindo só no espaço: estas rotas não são
+      // chamadas pelo site oficial nem por navegador algum. Exigem o
+      // segredo compartilhado (variável secreta do servidor, conhecida
+      // só pelo servidor do espaço) e recusam qualquer pedido com
+      // Origin (navegador). Sem o segredo configurado, respondem 404
+      // como se não existissem.
+      if (path.startsWith("/api/internal/")) {
+        const bridgeSecret = String(env.FREEAVIATOR_SPACE_BRIDGE_SECRET || "");
+        const provided = String(req.headers["x-freeaviator-bridge"] || "");
+        const bridgeOk = bridgeSecret.length >= 32 && !req.headers.origin &&
+          provided.length >= 32 && safeEqual(provided, bridgeSecret);
+        if (!bridgeOk) return fail(res, 404, "not_found", "Rota não encontrada.", origin);
+        if (rateLimited(req, "internal", 120, 15 * 60 * 1000)) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
+
+        if (method === "GET" && path === "/api/internal/management") {
+          const [accounts, rounds, gameSettings] = await Promise.all([
+            store.listAccounts(), store.listAllRounds(), settings(),
+          ]);
+          const best = accounts.reduce((top, item) =>
+            (item.bestPoints || 0) > (top?.bestPoints || 0) ? item : top, null);
+          return send(res, 200, {
+            ok: true,
+            settings: publicSettings(gameSettings),
+            recoveryAvailable: recoveryConfigured(),
+            stats: {
+              totalAccounts: accounts.length,
+              totalRounds: rounds.length,
+              jumpedRounds: rounds.filter((round) => round.jumped).length,
+              crashedRounds: rounds.filter((round) => !round.jumped).length,
+              bestPoints: best?.bestPoints || 0,
+              bestNickname: best && best.bestPoints > 0 ? best.nickname : null,
+            },
+            accounts: accounts
+              .slice()
+              .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+              .map((item) => ({
+                nickname: item.nickname,
+                email: item.email,
+                role: "player",
+                createdAt: item.createdAt ? new Date(item.createdAt).toISOString() : null,
+                bestPoints: item.bestPoints || 0,
+                bestMultiplier: item.bestMultiplier || 0,
+                roundsPlayed: item.roundsPlayed || 0,
+              })),
+          }, origin);
+        }
+
+        if (method === "POST" && path === "/api/internal/settings") {
+          const current = await settings();
+          const next = { ...current };
+          if (body.speed !== undefined) {
+            if (!SPEEDS[body.speed]) return fail(res, 400, "invalid_input", "Velocidade inválida.", origin);
+            next.speed = body.speed;
+          }
+          if (body.speedAdjustPercent !== undefined) {
+            const adjust = Number(body.speedAdjustPercent);
+            if (!Number.isInteger(adjust) || adjust < 50 || adjust > 150) {
+              return fail(res, 400, "invalid_input", "Ajuste fino entre 50% e 150%.", origin);
+            }
+            next.speedAdjustPercent = adjust;
+          }
+          if (body.crashFrequency !== undefined) {
+            const frequency = CRASH_FREQUENCY_ALIASES[body.crashFrequency];
+            if (!frequency) return fail(res, 400, "invalid_input", "Frequência de quedas inválida.", origin);
+            next.crashFrequency = frequency;
+          }
+          if (body.pointsPerX !== undefined) {
+            const points = Number(body.pointsPerX);
+            if (!Number.isInteger(points) || points < 10 || points > 1000) {
+              return fail(res, 400, "invalid_input", "Pontos por 1,00x entre 10 e 1000.", origin);
+            }
+            next.pointsPerX = points;
+          }
+          if (body.maintenance !== undefined) next.maintenance = Boolean(body.maintenance);
+          if (body.maintenanceMessage !== undefined) {
+            next.maintenanceMessage = String(body.maintenanceMessage).trim().slice(0, 200);
+          }
+          if (!next.maintenance) next.maintenanceMessage = "";
+          const saved = await store.saveSettings(next);
+          return send(res, 200, { ok: true, settings: publicSettings({ ...DEFAULT_SETTINGS, ...(saved || next) }) }, origin);
+        }
+
+        if (method === "POST" && path === "/api/internal/reset-ranking") {
+          if (body.confirmation !== "ZERAR") {
+            return fail(res, 400, "invalid_input", "Confirmação inválida.", origin);
+          }
+          const [accounts, rounds] = await Promise.all([store.listAccounts(), store.listAllRounds()]);
+          await store.resetRanking();
+          return send(res, 200, {
+            ok: true,
+            roundsRemoved: rounds.length,
+            accountsPreserved: accounts.length,
+          }, origin);
+        }
+
+        // Migração da conta que já existia no espaço: o servidor do
+        // espaço envia apelido, e-mail, hash da senha (nunca a senha),
+        // recorde e histórico. Idempotente e sem sobrescrever: se o
+        // e-mail ou apelido já existir aqui, nada muda.
+        if (method === "POST" && path === "/api/internal/import-account") {
+          const nickname = cleanNickname(body.nickname);
+          const email = cleanEmail(body.email);
+          const passwordHash = String(body.passwordHash || "");
+          const hashOk = /^(pbkdf2\$\d+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+|scrypt\$\d+\$\d+\$\d+\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+)$/.test(passwordHash);
+          if (!nickname || !email || !hashOk) {
+            return fail(res, 400, "invalid_input", "Dados de migração inválidos.", origin);
+          }
+          const existing = (await store.getAccountByEmail(email)) ||
+            (await store.getAccountByNicknameLower(nickname.toLowerCase()));
+          if (existing) {
+            return send(res, 200, { ok: true, imported: false, me: publicAccount(existing) }, origin);
+          }
+          const history = Array.isArray(body.history) ? body.history.slice(0, 500) : [];
+          const cleanHistory = history
+            .map((round) => ({
+              points: Math.max(0, Math.floor(Number(round?.points) || 0)),
+              multiplier: Math.max(0, Number(round?.multiplier) || 0),
+              jumped: Boolean(round?.jumped),
+              finishedAt: Number(round?.finishedAt) || now(),
+            }))
+            .filter((round) => round.multiplier > 0);
+          const account = await store.createAccount({
+            nickname,
+            nicknameLower: nickname.toLowerCase(),
+            email,
+            passwordHash,
+            role: "player",
+            bestPoints: Math.max(0, Math.floor(Number(body.bestPoints) || 0)),
+            bestMultiplier: Math.max(0, Number(body.bestMultiplier) || 0),
+            roundsPlayed: Math.max(cleanHistory.length, Math.floor(Number(body.roundsPlayed) || 0)),
+            friends: [],
+            createdAt: Number(body.createdAt) || now(),
+          });
+          for (const round of cleanHistory) {
+            await store.createRound({
+              accountId: account.id,
+              status: "finished",
+              startedAt: round.finishedAt,
+              finishedAt: round.finishedAt,
+              points: round.points,
+              multiplier: Math.round(round.multiplier * 100) / 100,
+              jumped: round.jumped,
+            });
+          }
+          return send(res, 201, { ok: true, imported: true, me: publicAccount(account) }, origin);
+        }
+
+        return fail(res, 404, "not_found", "Rota não encontrada.", origin);
+      }
+
       const auth = await authenticate(req);
       if (!auth) return fail(res, 401, "unauthorized", "Entre na sua conta para continuar.", origin);
       const { account } = auth;
@@ -390,7 +565,8 @@ function createApp(options = {}) {
           return fail(res, 503, "maintenance",
             gameSettings.maintenanceMessage || "Jogo pausado para manutenção.", origin);
         }
-        const speed = SPEEDS[gameSettings.speed] || SPEEDS.lento;
+        const adjust = Math.min(150, Math.max(50, Number(gameSettings.speedAdjustPercent) || 100));
+        const speed = (SPEEDS[gameSettings.speed] || SPEEDS.lento) * (adjust / 100);
         const crashMultiplier = drawCrashMultiplier(gameSettings.crashFrequency);
         const round = await store.createRound({
           accountId: account.id,

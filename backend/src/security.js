@@ -13,7 +13,21 @@ async function hashPassword(password) {
 
 async function verifyPassword(password, stored) {
   try {
-    const [scheme, n, r, p, saltB64, hashB64] = String(stored).split("$");
+    const parts = String(stored).split("$");
+    // Conta migrada do espaço do Muse: hash PBKDF2-SHA256 (210 mil
+    // iterações, salt e hash em base64). Aceito só para a mesma senha
+    // funcionar nos dois lugares; no primeiro login o backend regrava
+    // como scrypt (ver /api/login).
+    if (parts[0] === "pbkdf2") {
+      const iterations = Number(parts[1]);
+      if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 2000000) return false;
+      const salt = Buffer.from(parts[2] || "", "base64");
+      const expected = Buffer.from(parts[3] || "", "base64");
+      if (salt.length < 8 || expected.length < 16) return false;
+      const derived = await promisify(crypto.pbkdf2)(password, salt, iterations, expected.length, "sha256");
+      return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+    }
+    const [scheme, n, r, p, saltB64, hashB64] = parts;
     if (scheme !== "scrypt") return false;
     const salt = Buffer.from(saltB64, "base64url");
     const expected = Buffer.from(hashB64, "base64url");

@@ -76,6 +76,9 @@ class MemoryStore {
       .slice(0, limit)
       .map((r) => ({ ...r }));
   }
+  async listAllRounds() {
+    return [...this.rounds.values()].filter((r) => r.status === "finished").map((r) => ({ ...r }));
+  }
   async createReset(data) { this.resets.push({ id: this.id(), ...data }); }
   async getLatestReset(email) {
     const found = this.resets.filter((r) => r.email === email).sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -191,6 +194,10 @@ class MongoStore {
       .sort({ finishedAt: -1 })
       .limit(limit)
       .toArray();
+    return docs.map((d) => this.map(d));
+  }
+  async listAllRounds() {
+    const docs = await this.roundsCol.find({ status: "finished" }).toArray();
     return docs.map((d) => this.map(d));
   }
   async createReset(data) {

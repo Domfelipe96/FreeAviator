@@ -25,15 +25,33 @@ conta e não permite jogar sem cadastro.
 ### Variáveis do Render (somente nomes)
 
 `PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`,
-`FREEAVIATOR_BREVO_API_KEY` e `FREEAVIATOR_BREVO_SENDER_EMAIL`. Valores
+`FREEAVIATOR_BREVO_API_KEY`, `FREEAVIATOR_BREVO_SENDER_EMAIL` e
+`FREEAVIATOR_SPACE_BRIDGE_SECRET`. Valores
 reais nunca entram neste
 repositório; ver `.env.example`.
 
 ### Gestão fora do site oficial
 
 Desde 2026-12-25, por decisão do dono, o acesso de gestor existe somente
-no espaço do Muse. O site oficial e sua API não têm aba, ativação nem
-rotas de gestão: toda conta é apenas jogador no link público.
+no espaço do Muse. O site oficial não tem aba nem ativação de gestor:
+toda conta é apenas jogador no link público.
+
+### Conta única (espaço + site oficial)
+
+Desde 2026-12-26, por decisão do dono, espaço do Muse e site oficial
+usam o mesmo backend e o mesmo banco: um login só, mesmo recorde,
+histórico e ranking nos dois lugares. O servidor do espaço consome esta
+API (autenticação, rodadas, ranking e amigos) e a tela de gestão do
+espaço sincroniza configurações, estatísticas e o zerar ranking por uma
+ponte interna servidor-a-servidor (`/api/internal/*`), protegida por
+segredo compartilhado guardado só em configuração secreta dos dois
+servidores, recusando qualquer pedido vindo de navegador. Sem o segredo
+configurado, a ponte responde 404 como se não existisse. A conta que já
+existia no espaço é migrada uma única vez pela ponte (apelido, e-mail,
+hash da senha, recorde e histórico; nunca a senha em texto), sem
+sobrescrever conta existente, e a mesma senha passa a valer no site
+oficial. O papel de gestor nunca é gravado nem devolvido por esta API:
+ele existe só no espaço, na conta do dono.
 
 ## Contas e acesso
 

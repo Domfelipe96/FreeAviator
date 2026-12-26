@@ -59,7 +59,7 @@ body {
   font-weight: 600;
 }
 .mensagem { border-color: #ff3b30; color: #ff3b30; }
-.mensagem.sucesso { border-color: #2ee66b; color: #2ee66b; }
+.mensagem.sucesso { border-color: #38bdf8; color: #38bdf8; }
 
 /* Palco */
 .ceu {
@@ -83,7 +83,7 @@ body {
   line-height: 1;
   z-index: 3;
 }
-.multiplicador.pulou { color: #2ee66b; }
+.multiplicador.pulou { color: #38bdf8; }
 .multiplicador.caiu { color: #ff3b30; }
 .estado {
   position: absolute;
@@ -110,7 +110,7 @@ body {
   text-shadow: 0 1px 8px rgba(0,0,0,.9);
   z-index: 3;
 }
-.seloResultado.pulou { color: #2ee66b; }
+.seloResultado.pulou { color: #38bdf8; }
 .seloResultado.caiu { color: #ff3b30; }
 @media (min-width: 640px) {
   .multiplicador { font-size: 72px; }
@@ -238,7 +238,7 @@ body {
   text-transform: uppercase;
   letter-spacing: .04em;
 }
-.seloPulou { background: #2ee66b; color: #000; }
+.seloPulou { background: #38bdf8; color: #000; }
 .seloCaiu { background: #e10600; color: #fff; }
 .seloRecorde { background: #ffb020; color: #000; }
 
