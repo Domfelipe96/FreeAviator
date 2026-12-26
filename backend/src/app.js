@@ -2,7 +2,16 @@
 
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { hashPassword, verifyPassword, sha256, randomToken, safeEqual } = require("./security");
+const {
+  hashPassword,
+  verifyPassword,
+  sha256,
+  sha256Hex,
+  randomToken,
+  safeEqual,
+  parseSpaceDevicePublicKey,
+  verifySpaceDeviceSignature,
+} = require("./security");
 
 // Mesmos valores do espaço do Muse (conta única: o jogo se comporta
 // igual no espaço e no site oficial).
@@ -32,6 +41,18 @@ const CRASH_FREQUENCY_ALIASES = {
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const RESET_MS = 30 * 60 * 1000;
 const BODY_LIMIT = 16 * 1024;
+// A migração da conta traz o histórico (até 500 rodadas): limite maior só
+// nessa rota interna assinada.
+const IMPORT_BODY_LIMIT = 128 * 1024;
+// Dono/gestor: conta única do Felipe. A gestão existe só no espaço do
+// Muse; aqui o e-mail do dono só identifica quem pode registrar o
+// dispositivo do espaço e usar a ponte interna assinada. No site oficial
+// a conta dele é jogador como qualquer outra.
+const OWNER_EMAIL = "gestao@exemplo.test";
+const OWNER_NICKNAME_LOWER = "domfelipe96";
+const SPACE_DEVICE_WINDOW_MS = 5 * 60 * 1000;
+const SPACE_ENROLL_CODE_MS = 10 * 60 * 1000;
+const SPACE_ENROLL_CODE_COOLDOWN_MS = 60 * 1000;
 
 function createApp(options = {}) {
   const store = options.store;
@@ -85,23 +106,26 @@ function createApp(options = {}) {
     return entries.length > limit;
   }
 
-  async function readBody(req) {
+  // Devolve também o corpo bruto: a assinatura do dispositivo do espaço
+  // cobre o SHA-256 exato dos bytes recebidos, sem reserializar o JSON.
+  async function readBody(req, limit = BODY_LIMIT) {
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > BODY_LIMIT) {
+      if (size > limit) {
         const error = new Error("body_too_large");
         error.status = 413;
         throw error;
       }
       chunks.push(chunk);
     }
-    if (!chunks.length) return {};
+    const rawBody = Buffer.concat(chunks);
+    if (!rawBody.length) return { body: {}, rawBody };
     try {
-      const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const parsed = JSON.parse(rawBody.toString("utf8"));
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("bad");
-      return parsed;
+      return { body: parsed, rawBody };
     } catch {
       const error = new Error("invalid_json");
       error.status = 400;
@@ -230,7 +254,7 @@ function createApp(options = {}) {
     };
   }
 
-  async function sendResetEmail(email, code) {
+  async function sendBrevoEmail(email, subject, textContent) {
     const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -241,11 +265,55 @@ function createApp(options = {}) {
       body: JSON.stringify({
         sender: { name: "FreeAviator", email: env.FREEAVIATOR_BREVO_SENDER_EMAIL },
         to: [{ email }],
-        subject: "FreeAviator: código para redefinir sua senha",
-        textContent: `Seu código de recuperação do FreeAviator é ${code}. Ele vale por 30 minutos e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail.`,
+        subject,
+        textContent,
       }),
     });
     if (!response.ok) throw new Error("brevo_failed");
+  }
+
+  async function sendResetEmail(email, code) {
+    await sendBrevoEmail(
+      email,
+      "FreeAviator: código para redefinir sua senha",
+      `Seu código de recuperação do FreeAviator é ${code}. Ele vale por 30 minutos e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail.`,
+    );
+  }
+
+  function isOwnerAccount(account) {
+    return Boolean(account) && account.email === OWNER_EMAIL;
+  }
+
+  function spaceEnrollCodeHash(code) {
+    return sha256(`${OWNER_EMAIL}:space-device-enroll:${code}`);
+  }
+
+  // Verifica a assinatura do dispositivo do espaço (Ed25519). Mensagem:
+  // METHOD\nPATH\nTIMESTAMP\nNONCE\nSHA256HEX(corpo bruto)
+  // Exige dispositivo registrado e não revogado, janela de 5 minutos,
+  // nonce nunca reutilizado e assinatura válida. O nonce só é gravado
+  // depois da assinatura conferir, para ninguém queimar nonce alheio.
+  async function verifySpaceDevice(req, method, path, rawBody) {
+    const fingerprint = String(req.headers["x-space-device"] || "").trim().toLowerCase();
+    const timestampText = String(req.headers["x-space-timestamp"] || "").trim();
+    const nonce = String(req.headers["x-space-nonce"] || "").trim();
+    const signature = String(req.headers["x-space-signature"] || "").trim();
+    if (!/^[0-9a-f]{64}$/.test(fingerprint)) return null;
+    if (!/^\d{1,16}$/.test(timestampText)) return null;
+    if (!/^[A-Za-z0-9._-]{8,128}$/.test(nonce)) return null;
+    if (!signature || signature.length > 256) return null;
+    const timestamp = Number(timestampText);
+    if (!Number.isSafeInteger(timestamp) || Math.abs(now() - timestamp) > SPACE_DEVICE_WINDOW_MS) {
+      return null;
+    }
+    const device = await store.getSpaceDevice(fingerprint);
+    if (!device || device.revoked) return null;
+    const message = [method, path, timestampText, nonce, sha256Hex(rawBody)].join("\n");
+    if (!verifySpaceDeviceSignature(device.publicKey, message, signature)) return null;
+    const claimed = await store.claimSpaceNonce(fingerprint, nonce, timestamp);
+    if (!claimed) return null;
+    await store.updateSpaceDevice(fingerprint, { lastUsedAt: now() });
+    return device;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -283,7 +351,9 @@ function createApp(options = {}) {
         }, origin);
       }
 
-      const body = method === "POST" ? await readBody(req) : {};
+      const { body, rawBody } = method === "POST"
+        ? await readBody(req, path === "/api/internal/import-account" ? IMPORT_BODY_LIMIT : BODY_LIMIT)
+        : { body: {}, rawBody: Buffer.alloc(0) };
 
       if (method === "POST" && path === "/api/register") {
         if (rateLimited(req, "register", 10, 15 * 60 * 1000)) {
@@ -394,21 +464,163 @@ function createApp(options = {}) {
       }
 
 
+      // Registro do dispositivo do espaço (ponte sem segredo manual).
+      // O servidor do espaço gera um par Ed25519 e guarda a chave privada
+      // só nele; aqui entra somente a chave pública. O registro exige a
+      // sessão do dono ou, antes de a conta oficial existir (migração),
+      // um código de 6 dígitos enviado ao e-mail do dono. Pedido de
+      // navegador (com Origin) é recusado: isto é servidor-a-servidor.
+      if (method === "POST" && path === "/api/space-device/request-code") {
+        if (req.headers.origin) {
+          return fail(res, 403, "origin_not_allowed", "Origem não permitida.", origin);
+        }
+        if (rateLimited(req, "space-device-code", 5, 15 * 60 * 1000)) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
+        if (!recoveryConfigured()) {
+          return fail(res, 503, "email_unavailable", "Envio de código temporariamente indisponível.", origin);
+        }
+        const latest = await store.getLatestSpaceEnrollCode(OWNER_EMAIL);
+        const recentActive = latest && !latest.usedAt && !latest.supersededAt &&
+          latest.expiresAt > now() && now() - latest.createdAt < SPACE_ENROLL_CODE_COOLDOWN_MS;
+        if (recentActive) {
+          // Um código válido acabou de ser enviado: não spammar a caixa
+          // do dono nem invalidar o código que ele está prestes a usar.
+          return send(res, 200, { ok: true, message: "Código enviado ao e-mail do dono." }, origin);
+        }
+        if (await store.countSpaceEnrollCodesSince(OWNER_EMAIL, now() - 60 * 60 * 1000) >= 10) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
+        const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+        await store.invalidateSpaceEnrollCodes(OWNER_EMAIL, now());
+        const record = await store.createSpaceEnrollCode({
+          email: OWNER_EMAIL,
+          codeHash: spaceEnrollCodeHash(code),
+          attempts: 0,
+          createdAt: now(),
+          expiresAt: now() + SPACE_ENROLL_CODE_MS,
+          usedAt: null,
+          supersededAt: null,
+        });
+        try {
+          await sendBrevoEmail(
+            OWNER_EMAIL,
+            "FreeAviator: código para conectar o espaço do Muse",
+            `Seu código para conectar o espaço do Muse ao FreeAviator é ${code}. Ele vale por 10 minutos e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail.`,
+          );
+        } catch {
+          await store.updateSpaceEnrollCode(record.id, { supersededAt: now() });
+          return fail(res, 503, "email_unavailable", "Não foi possível enviar o código agora. Tente novamente.", origin);
+        }
+        return send(res, 200, { ok: true, message: "Código enviado ao e-mail do dono." }, origin);
+      }
+
+      if (method === "POST" && path === "/api/space-device/enroll") {
+        if (req.headers.origin) {
+          return fail(res, 403, "origin_not_allowed", "Origem não permitida.", origin);
+        }
+        if (rateLimited(req, "space-device-enroll", 20, 15 * 60 * 1000)) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
+        const parsedKey = parseSpaceDevicePublicKey(body.publicKey);
+        if (!parsedKey) {
+          return fail(res, 400, "invalid_public_key", "Chave pública do dispositivo inválida.", origin);
+        }
+        const label = String(body.label || "").trim().replace(/\s+/g, " ").slice(0, 80) || "Espaço do Muse";
+        const codeText = body.code === undefined || body.code === null ? "" : String(body.code).trim();
+        let enrollCodeRecord = null;
+        if (codeText) {
+          if (!/^\d{6}$/.test(codeText)) {
+            return fail(res, 401, "invalid_code", "Código inválido ou expirado.", origin);
+          }
+          const record = await store.getLatestSpaceEnrollCode(OWNER_EMAIL);
+          const active = record && !record.usedAt && !record.supersededAt &&
+            record.expiresAt > now() && (record.attempts || 0) < 5;
+          if (!active || !safeEqual(record.codeHash, spaceEnrollCodeHash(codeText))) {
+            if (active) {
+              await store.updateSpaceEnrollCode(record.id, { attempts: (record.attempts || 0) + 1 });
+            }
+            return fail(res, 401, "invalid_code", "Código inválido ou expirado.", origin);
+          }
+          enrollCodeRecord = record;
+        } else {
+          const auth = await authenticate(req);
+          if (!auth) {
+            return fail(res, 401, "unauthorized", "Entre na conta do dono para registrar o dispositivo.", origin);
+          }
+          if (!isOwnerAccount(auth.account)) {
+            return fail(res, 403, "forbidden", "Somente a conta do dono registra o dispositivo do espaço.", origin);
+          }
+        }
+        const existing = await store.getSpaceDevice(parsedKey.fingerprint);
+        if (existing && existing.revoked) {
+          // Revogado não volta: o espaço gera uma chave nova (fingerprint
+          // novo) e registra de novo. O código não é consumido aqui.
+          return fail(res, 403, "device_revoked", "Dispositivo revogado. Gere uma chave nova no espaço.", origin);
+        }
+        if (enrollCodeRecord) {
+          await store.updateSpaceEnrollCode(enrollCodeRecord.id, { usedAt: now() });
+        }
+        if (existing) {
+          const updated = await store.updateSpaceDevice(parsedKey.fingerprint, { label });
+          return send(res, 200, {
+            ok: true,
+            fingerprint: parsedKey.fingerprint,
+            label: updated ? updated.label : label,
+            alreadyRegistered: true,
+          }, origin);
+        }
+        try {
+          await store.createSpaceDevice({
+            fingerprint: parsedKey.fingerprint,
+            publicKey: parsedKey.publicKey,
+            label,
+            createdAt: now(),
+            lastUsedAt: null,
+            revoked: false,
+          });
+        } catch (error) {
+          // Corrida de dois registros da mesma chave: idempotente.
+          const raced = error && error.code === 11000
+            ? await store.getSpaceDevice(parsedKey.fingerprint)
+            : null;
+          if (!raced || raced.revoked) throw error;
+          return send(res, 200, {
+            ok: true,
+            fingerprint: parsedKey.fingerprint,
+            label: raced.label,
+            alreadyRegistered: true,
+          }, origin);
+        }
+        return send(res, 201, {
+          ok: true,
+          fingerprint: parsedKey.fingerprint,
+          label,
+          alreadyRegistered: false,
+        }, origin);
+      }
+
       // Ponte interna espaço do Muse -> API oficial (conta única).
       // A gestão continua existindo só no espaço: estas rotas não são
-      // chamadas pelo site oficial nem por navegador algum. Exigem o
-      // segredo compartilhado (variável secreta do servidor, conhecida
-      // só pelo servidor do espaço) e recusam qualquer pedido com
-      // Origin (navegador). Sem o segredo configurado, respondem 404
-      // como se não existissem.
+      // chamadas pelo site oficial nem por navegador algum (pedido com
+      // Origin é recusado). Sem segredo manual: cada chamada é assinada
+      // pela chave privada do dispositivo do espaço (Ed25519, janela de
+      // 5 minutos, nonce de uso único). Gestão exige assinatura E sessão
+      // do dono; a importação da conta do dono (que ainda pode não
+      // existir aqui) exige só a assinatura. Qualquer falha responde
+      // 404, como se a rota não existisse.
       if (path.startsWith("/api/internal/")) {
-        const bridgeSecret = String(env.FREEAVIATOR_SPACE_BRIDGE_SECRET || "");
-        const provided = String(req.headers["x-freeaviator-bridge"] || "");
-        const bridgeOk = bridgeSecret.length >= 32 && !req.headers.origin &&
-          provided.length >= 32 && safeEqual(provided, bridgeSecret);
-        if (!bridgeOk) return fail(res, 404, "not_found", "Rota não encontrada.", origin);
+        if (req.headers.origin) return fail(res, 404, "not_found", "Rota não encontrada.", origin);
         if (rateLimited(req, "internal", 120, 15 * 60 * 1000)) {
           return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
+        const device = await verifySpaceDevice(req, method, path, rawBody);
+        if (!device) return fail(res, 404, "not_found", "Rota não encontrada.", origin);
+        if (!(method === "POST" && path === "/api/internal/import-account")) {
+          const auth = await authenticate(req);
+          if (!auth || !isOwnerAccount(auth.account)) {
+            return fail(res, 404, "not_found", "Rota não encontrada.", origin);
+          }
         }
 
         if (method === "GET" && path === "/api/internal/management") {
@@ -494,8 +706,11 @@ function createApp(options = {}) {
 
         // Migração da conta que já existia no espaço: o servidor do
         // espaço envia apelido, e-mail, hash da senha (nunca a senha),
-        // recorde e histórico. Idempotente e sem sobrescrever: se o
-        // e-mail ou apelido já existir aqui, nada muda.
+        // recorde e histórico. Só a assinatura do dispositivo registrado
+        // (a conta pode ainda não existir aqui para ter sessão) e só a
+        // conta do dono: e-mail gestor e apelido Domfelipe96.
+        // Idempotente e sem sobrescrever: se o e-mail ou apelido já
+        // existir aqui, nada muda.
         if (method === "POST" && path === "/api/internal/import-account") {
           const nickname = cleanNickname(body.nickname);
           const email = cleanEmail(body.email);
@@ -503,6 +718,9 @@ function createApp(options = {}) {
           const hashOk = /^(pbkdf2\$\d+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+|scrypt\$\d+\$\d+\$\d+\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+)$/.test(passwordHash);
           if (!nickname || !email || !hashOk) {
             return fail(res, 400, "invalid_input", "Dados de migração inválidos.", origin);
+          }
+          if (email !== OWNER_EMAIL || nickname.toLowerCase() !== OWNER_NICKNAME_LOWER) {
+            return fail(res, 403, "forbidden", "A migração só aceita a conta do dono.", origin);
           }
           const existing = (await store.getAccountByEmail(email)) ||
             (await store.getAccountByNicknameLower(nickname.toLowerCase()));

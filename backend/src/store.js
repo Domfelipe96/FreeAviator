@@ -11,6 +11,9 @@ class MemoryStore {
     this.rounds = new Map();
     this.resets = [];
     this.settings = null;
+    this.spaceDevices = new Map();
+    this.spaceNonces = new Set();
+    this.spaceEnrollCodes = [];
     this.sequence = 0;
   }
   async init() {}
@@ -91,6 +94,54 @@ class MemoryStore {
   async deleteResets(email) { this.resets = this.resets.filter((r) => r.email !== email); }
   async getSettings() { return this.settings ? { ...this.settings } : null; }
   async saveSettings(settings) { this.settings = { ...settings }; return { ...this.settings }; }
+  // Ponte por chave de dispositivo do espaço (somente chave pública aqui;
+  // a privada nunca sai do servidor do espaço). Nada é apagado:
+  // dispositivo revogado e código usado/substituído ficam registrados.
+  async getSpaceDevice(fingerprint) {
+    const d = this.spaceDevices.get(fingerprint);
+    return d ? { ...d } : null;
+  }
+  async createSpaceDevice(data) {
+    const device = { id: this.id(), ...data };
+    this.spaceDevices.set(device.fingerprint, device);
+    return { ...device };
+  }
+  async updateSpaceDevice(fingerprint, patch) {
+    const d = this.spaceDevices.get(fingerprint);
+    if (!d) return null;
+    Object.assign(d, patch);
+    return { ...d };
+  }
+  async claimSpaceNonce(fingerprint, nonce, timestamp) {
+    const key = `${fingerprint}:${nonce}`;
+    if (this.spaceNonces.has(key)) return false;
+    this.spaceNonces.add(key);
+    return true;
+  }
+  async createSpaceEnrollCode(data) {
+    const code = { id: this.id(), ...data };
+    this.spaceEnrollCodes.push(code);
+    return { ...code };
+  }
+  async getLatestSpaceEnrollCode(email) {
+    const found = this.spaceEnrollCodes
+      .map((c, index) => ({ c, index }))
+      .filter(({ c }) => c.email === email)
+      .sort((a, b) => b.c.createdAt - a.c.createdAt || b.index - a.index)[0];
+    return found ? { ...found.c } : null;
+  }
+  async countSpaceEnrollCodesSince(email, since) {
+    return this.spaceEnrollCodes.filter((c) => c.email === email && c.createdAt >= since).length;
+  }
+  async updateSpaceEnrollCode(id, patch) {
+    const c = this.spaceEnrollCodes.find((item) => item.id === id);
+    if (c) Object.assign(c, patch);
+  }
+  async invalidateSpaceEnrollCodes(email, at) {
+    for (const c of this.spaceEnrollCodes) {
+      if (c.email === email && !c.usedAt && !c.supersededAt) c.supersededAt = at;
+    }
+  }
 }
 
 class MongoStore {
@@ -108,6 +159,9 @@ class MongoStore {
     this.roundsCol = this.db.collection("rounds");
     this.resetsCol = this.db.collection("passwordResets");
     this.settingsCol = this.db.collection("settings");
+    this.spaceDevicesCol = this.db.collection("spaceDevices");
+    this.spaceNoncesCol = this.db.collection("spaceNonces");
+    this.spaceEnrollCodesCol = this.db.collection("spaceEnrollCodes");
     await Promise.all([
       this.accountsCol.createIndex({ email: 1 }, { unique: true }),
       this.accountsCol.createIndex({ nicknameLower: 1 }, { unique: true }),
@@ -116,6 +170,9 @@ class MongoStore {
       this.roundsCol.createIndex({ accountId: 1, finishedAt: -1 }),
       this.resetsCol.createIndex({ email: 1, createdAt: -1 }),
       this.resetsCol.createIndex({ expiresAtDate: 1 }, { expireAfterSeconds: 0 }),
+      this.spaceDevicesCol.createIndex({ fingerprint: 1 }, { unique: true }),
+      this.spaceNoncesCol.createIndex({ fingerprint: 1, nonce: 1 }, { unique: true }),
+      this.spaceEnrollCodesCol.createIndex({ email: 1, createdAt: -1 }),
     ]);
   }
   map(doc) {
@@ -219,6 +276,49 @@ class MongoStore {
   async saveSettings(settings) {
     await this.settingsCol.updateOne({ _id: "game" }, { $set: settings }, { upsert: true });
     return this.getSettings();
+  }
+  // Ponte por chave de dispositivo do espaço (ver MemoryStore).
+  async getSpaceDevice(fingerprint) {
+    return this.map(await this.spaceDevicesCol.findOne({ fingerprint }));
+  }
+  async createSpaceDevice(data) {
+    const result = await this.spaceDevicesCol.insertOne({ ...data });
+    return this.map(await this.spaceDevicesCol.findOne({ _id: result.insertedId }));
+  }
+  async updateSpaceDevice(fingerprint, patch) {
+    await this.spaceDevicesCol.updateOne({ fingerprint }, { $set: patch });
+    return this.getSpaceDevice(fingerprint);
+  }
+  async claimSpaceNonce(fingerprint, nonce, timestamp) {
+    try {
+      await this.spaceNoncesCol.insertOne({ fingerprint, nonce, timestamp, claimedAt: Date.now() });
+      return true;
+    } catch (error) {
+      if (error && error.code === 11000) return false;
+      throw error;
+    }
+  }
+  async createSpaceEnrollCode(data) {
+    const result = await this.spaceEnrollCodesCol.insertOne({ ...data });
+    return this.map(await this.spaceEnrollCodesCol.findOne({ _id: result.insertedId }));
+  }
+  async getLatestSpaceEnrollCode(email) {
+    const doc = await this.spaceEnrollCodesCol
+      .find({ email }).sort({ createdAt: -1, _id: -1 }).limit(1).next();
+    return this.map(doc);
+  }
+  async countSpaceEnrollCodesSince(email, since) {
+    return this.spaceEnrollCodesCol.countDocuments({ email, createdAt: { $gte: since } });
+  }
+  async updateSpaceEnrollCode(id, patch) {
+    const oid = this.oid(id);
+    if (oid) await this.spaceEnrollCodesCol.updateOne({ _id: oid }, { $set: patch });
+  }
+  async invalidateSpaceEnrollCodes(email, at) {
+    await this.spaceEnrollCodesCol.updateMany(
+      { email, usedAt: null, supersededAt: null },
+      { $set: { supersededAt: at } },
+    );
   }
 }
 

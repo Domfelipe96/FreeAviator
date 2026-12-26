@@ -2,8 +2,42 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { createApp } = require("../src/app");
 const { MemoryStore } = require("../src/store");
+
+const OWNER_EMAIL = "gestao@exemplo.test";
+
+// Dispositivo do espaço como o servidor do espaço faz: par Ed25519,
+// chave pública SPKI DER em base64, fingerprint SHA-256 hex do DER e
+// assinatura sobre METHOD\nPATH\nTIMESTAMP\nNONCE\nSHA256HEX(corpo bruto).
+function makeDevice() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const der = publicKey.export({ type: "spki", format: "der" });
+  return {
+    privateKey,
+    publicKey: der.toString("base64"),
+    fingerprint: crypto.createHash("sha256").update(der).digest("hex"),
+  };
+}
+
+function signedHeaders(device, method, path, body, timestamp, nonce) {
+  const raw = body === undefined ? "" : JSON.stringify(body);
+  const usedNonce = nonce || crypto.randomBytes(16).toString("hex");
+  const message = [
+    method,
+    path,
+    String(timestamp),
+    usedNonce,
+    crypto.createHash("sha256").update(raw).digest("hex"),
+  ].join("\n");
+  return {
+    "x-space-device": device.fingerprint,
+    "x-space-timestamp": String(timestamp),
+    "x-space-nonce": usedNonce,
+    "x-space-signature": crypto.sign(null, Buffer.from(message, "utf8"), device.privateKey).toString("base64url"),
+  };
+}
 
 async function setup(t, options = {}) {
   let clock = 1_700_000_000_000;
@@ -34,7 +68,7 @@ async function setup(t, options = {}) {
     });
     return { status: response.status, data: await response.json() };
   }
-  return { call, store, advance: (ms) => { clock += ms; } };
+  return { call, store, advance: (ms) => { clock += ms; }, now: () => clock };
 }
 
 async function register(call, nickname, email) {
@@ -210,113 +244,325 @@ test("ranking entre amigos por estrela", async (t) => {
   assert.equal(friend.isFriend, true);
 });
 
-test("ponte interna sem segredo configurado responde 404", async (t) => {
-  const { call } = await setup(t);
+test("ponte sem assinatura responde 404, enroll sem auth é recusado e segredo antigo não vale", async (t) => {
+  // Mesmo com a variável antiga presente no servidor, ela não abre nada.
+  const { call } = await setup(t, {
+    env: { FREEAVIATOR_SPACE_BRIDGE_SECRET: "segredo-antigo-da-ponte-1234567890" },
+  });
+  const owner = await register(call, "Domfelipe96", OWNER_EMAIL);
   for (const [path, method] of [
     ["/api/internal/management", "GET"],
     ["/api/internal/settings", "POST"],
     ["/api/internal/reset-ranking", "POST"],
     ["/api/internal/import-account", "POST"],
   ]) {
-    const denied = await call(path, { method, body: method === "POST" ? {} : undefined });
-    assert.equal(denied.status, 404, path);
+    const body = method === "POST" ? {} : undefined;
+    assert.equal((await call(path, { method, body })).status, 404, path);
+    assert.equal((await call(path, {
+      method,
+      body,
+      headers: { "x-freeaviator-bridge": "segredo-antigo-da-ponte-1234567890" },
+    })).status, 404, path);
+    // Sessão do dono sozinha, sem assinatura do dispositivo, também não.
+    assert.equal((await call(path, { method, body, token: owner.data.token })).status, 404, path);
   }
+
+  const device = makeDevice();
+  const noAuth = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(noAuth.status, 401);
+
+  const other = await register(call, "Jogador Comum", "comum@teste.local");
+  const nonOwner = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: other.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(nonOwner.status, 403);
+
+  const invalidKey = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    body: { publicKey: "chave-invalida", label: "Espaço do Muse" },
+  });
+  assert.equal(invalidKey.status, 400);
+
+  const fromBrowser = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    headers: { Origin: "https://domfelipe96.github.io" },
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(fromBrowser.status, 403);
+
+  const codeFromBrowser = await call("/api/space-device/request-code", {
+    method: "POST",
+    headers: { Origin: "https://domfelipe96.github.io" },
+    body: {},
+  });
+  assert.equal(codeFromBrowser.status, 403);
+  const codeNoBrevo = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(codeNoBrevo.status, 503);
 });
 
-test("ponte interna com segredo: gestão só no espaço, configurações e zerar ranking", async (t) => {
-  const secret = "segredo-de-teste-da-ponte-1234567890";
-  const { call } = await setup(t, { env: { FREEAVIATOR_SPACE_BRIDGE_SECRET: secret } });
-  const bridge = { "x-freeaviator-bridge": secret };
+test("enroll por sessão do dono e gestão só com assinatura + sessão do dono", async (t) => {
+  const { call, store, now } = await setup(t);
+  const owner = await register(call, "Domfelipe96", OWNER_EMAIL);
+  const piloto = await register(call, "Piloto Ponte", "ponte@teste.local");
+  const device = makeDevice();
 
-  const wrongSecret = await call("/api/internal/management", {
-    headers: { "x-freeaviator-bridge": "segredo-errado-mas-comprido-123456" },
+  const enrolled = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
   });
-  assert.equal(wrongSecret.status, 404);
-  const fromBrowser = await call("/api/internal/management", {
-    headers: { ...bridge, Origin: "https://domfelipe96.github.io" },
+  assert.equal(enrolled.status, 201);
+  assert.equal(enrolled.data.fingerprint, device.fingerprint);
+  assert.equal(enrolled.data.alreadyRegistered, false);
+  const again = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.alreadyRegistered, true);
+  const stored = await store.getSpaceDevice(device.fingerprint);
+  assert.equal(stored.publicKey, device.publicKey);
+  assert.equal(stored.revoked, false);
+
+  const managementPath = "/api/internal/management";
+  const signedOnly = await call(managementPath, {
+    headers: signedHeaders(device, "GET", managementPath, undefined, now()),
+  });
+  assert.equal(signedOnly.status, 404);
+  const signedNonOwner = await call(managementPath, {
+    token: piloto.data.token,
+    headers: signedHeaders(device, "GET", managementPath, undefined, now()),
+  });
+  assert.equal(signedNonOwner.status, 404);
+  const fromBrowser = await call(managementPath, {
+    token: owner.data.token,
+    headers: {
+      ...signedHeaders(device, "GET", managementPath, undefined, now()),
+      Origin: "https://domfelipe96.github.io",
+    },
   });
   assert.equal(fromBrowser.status, 404);
 
-  const created = await register(call, "Piloto Ponte", "ponte@teste.local");
-  const started = await call("/api/rounds/start", { method: "POST", body: {}, token: created.data.token });
-  assert.equal(started.data.speed, 0.09);
+  const unknown = makeDevice();
+  const unknownDevice = await call(managementPath, {
+    token: owner.data.token,
+    headers: signedHeaders(unknown, "GET", managementPath, undefined, now()),
+  });
+  assert.equal(unknownDevice.status, 404);
 
-  const updated = await call("/api/internal/settings", {
+  const expired = await call(managementPath, {
+    token: owner.data.token,
+    headers: signedHeaders(device, "GET", managementPath, undefined, now() - 6 * 60 * 1000),
+  });
+  assert.equal(expired.status, 404);
+  const future = await call(managementPath, {
+    token: owner.data.token,
+    headers: signedHeaders(device, "GET", managementPath, undefined, now() + 6 * 60 * 1000),
+  });
+  assert.equal(future.status, 404);
+
+  // Replay: o mesmo pedido assinado (mesmo nonce) só vale uma vez.
+  const replayHeaders = signedHeaders(device, "GET", managementPath, undefined, now());
+  const first = await call(managementPath, { token: owner.data.token, headers: replayHeaders });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.accounts.length, 2);
+  assert.equal(first.data.accounts[0].passwordHash, undefined);
+  const replay = await call(managementPath, { token: owner.data.token, headers: replayHeaders });
+  assert.equal(replay.status, 404);
+  assert.ok((await store.getSpaceDevice(device.fingerprint)).lastUsedAt);
+
+  // Corpo adulterado depois de assinar não confere.
+  const settingsPath = "/api/internal/settings";
+  const signedBody = { speed: "rapido", speedAdjustPercent: 50, crashFrequency: "mais_frequentes", pointsPerX: 100 };
+  const tampered = await call(settingsPath, {
     method: "POST",
-    headers: bridge,
-    body: { speed: "rapido", speedAdjustPercent: 50, crashFrequency: "mais_frequentes", pointsPerX: 100 },
+    token: owner.data.token,
+    headers: signedHeaders(device, "POST", settingsPath, signedBody, now()),
+    body: { ...signedBody, pointsPerX: 1000 },
+  });
+  assert.equal(tampered.status, 404);
+  const updated = await call(settingsPath, {
+    method: "POST",
+    token: owner.data.token,
+    headers: signedHeaders(device, "POST", settingsPath, signedBody, now()),
+    body: signedBody,
   });
   assert.equal(updated.status, 200);
   assert.equal(updated.data.settings.crashFrequency, "mais");
-  const invalid = await call("/api/internal/settings", {
-    method: "POST", headers: bridge, body: { speedAdjustPercent: 200 },
-  });
-  assert.equal(invalid.status, 400);
+  assert.equal(updated.data.settings.speedAdjustPercent, 50);
 
-  const management = await call("/api/internal/management", { headers: bridge });
-  assert.equal(management.status, 200);
-  assert.equal(management.data.accounts.length, 1);
-  assert.equal(management.data.accounts[0].role, "player");
-  assert.equal(management.data.accounts[0].passwordHash, undefined);
-  assert.equal(management.data.settings.speedAdjustPercent, 50);
-
-  const resetDenied = await call("/api/internal/reset-ranking", {
-    method: "POST", headers: bridge, body: { confirmation: "sim" },
+  const resetPath = "/api/internal/reset-ranking";
+  const resetDeniedBody = { confirmation: "sim" };
+  const resetDenied = await call(resetPath, {
+    method: "POST",
+    token: owner.data.token,
+    headers: signedHeaders(device, "POST", resetPath, resetDeniedBody, now()),
+    body: resetDeniedBody,
   });
   assert.equal(resetDenied.status, 400);
-  const reset = await call("/api/internal/reset-ranking", {
-    method: "POST", headers: bridge, body: { confirmation: "ZERAR" },
+  const resetBody = { confirmation: "ZERAR" };
+  const reset = await call(resetPath, {
+    method: "POST",
+    token: owner.data.token,
+    headers: signedHeaders(device, "POST", resetPath, resetBody, now()),
+    body: resetBody,
   });
   assert.equal(reset.status, 200);
-  assert.equal(reset.data.accountsPreserved, 1);
+  assert.equal(reset.data.accountsPreserved, 2);
+
+  // Revogado no banco: assinatura para de valer e o mesmo fingerprint
+  // não se registra de novo (o espaço gera chave nova).
+  await store.updateSpaceDevice(device.fingerprint, { revoked: true });
+  const revokedCall = await call(managementPath, {
+    token: owner.data.token,
+    headers: signedHeaders(device, "GET", managementPath, undefined, now()),
+  });
+  assert.equal(revokedCall.status, 404);
+  const revokedEnroll = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(revokedEnroll.status, 403);
+  assert.equal(revokedEnroll.data.error, "device_revoked");
 });
 
-test("migração da conta do espaço: mesma senha (PBKDF2), recorde e histórico preservados", async (t) => {
-  const crypto = require("node:crypto");
-  const secret = "segredo-de-teste-da-ponte-1234567890";
-  const { call, store } = await setup(t, { env: { FREEAVIATOR_SPACE_BRIDGE_SECRET: secret } });
-  const bridge = { "x-freeaviator-bridge": secret };
+test("enroll por código de e-mail do dono e migração só da conta do dono", async (t) => {
+  const sentEmails = [];
+  const { call, store, now, advance } = await setup(t, {
+    env: {
+      FREEAVIATOR_BREVO_API_KEY: "chave-de-teste",
+      FREEAVIATOR_BREVO_SENDER_EMAIL: "remetente@teste.local",
+    },
+    fetchImpl: async (url, options) => {
+      sentEmails.push(JSON.parse(options.body));
+      return { ok: true };
+    },
+  });
+  const device = makeDevice();
+
+  // Conta oficial ainda não existe: código vai só para o e-mail do dono.
+  const requested = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(requested.status, 200);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].to[0].email, OWNER_EMAIL);
+  const code = sentEmails[0].textContent.match(/\b(\d{6})\b/)[1];
+
+  // Pedido repetido na sequência não manda outro e-mail nem invalida o código.
+  const repeated = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(repeated.status, 200);
+  assert.equal(sentEmails.length, 1);
+
+  const wrongCode = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: {
+      publicKey: device.publicKey,
+      label: "Espaço do Muse",
+      code: code === "000000" ? "111111" : "000000",
+    },
+  });
+  assert.equal(wrongCode.status, 401);
+
+  const enrolled = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: device.publicKey, label: "Espaço do Muse", code },
+  });
+  assert.equal(enrolled.status, 201);
+  assert.equal(enrolled.data.fingerprint, device.fingerprint);
+
+  // Código é de uso único: não registra outro dispositivo.
+  const otherDevice = makeDevice();
+  const reused = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: otherDevice.publicKey, label: "Outro", code },
+  });
+  assert.equal(reused.status, 401);
+
+  // Importação: só assinatura, mas só e-mail/apelido do dono.
   const salt = crypto.randomBytes(16);
   const hash = crypto.pbkdf2Sync("senha-do-espaco-123", salt, 210000, 32, "sha256");
   const passwordHash = `pbkdf2$210000$${salt.toString("base64")}$${hash.toString("base64")}`;
-
-  const imported = await call("/api/internal/import-account", {
-    method: "POST",
-    headers: bridge,
-    body: {
-      nickname: "Domfelipe96",
-      email: "felipe@teste.local",
-      passwordHash,
-      bestPoints: 498,
-      bestMultiplier: 4.98,
-      roundsPlayed: 7,
-      history: [
-        { points: 498, multiplier: 4.98, jumped: true, finishedAt: 1_699_000_000_000 },
-        { points: 0, multiplier: 1.5, jumped: false, finishedAt: 1_699_100_000_000 },
-      ],
-    },
+  const importPath = "/api/internal/import-account";
+  async function importAccount(body) {
+    return call(importPath, {
+      method: "POST",
+      headers: signedHeaders(device, "POST", importPath, body, now()),
+      body,
+    });
+  }
+  const wrongEmail = await importAccount({
+    nickname: "Domfelipe96", email: "outra@teste.local", passwordHash, bestPoints: 498,
   });
+  assert.equal(wrongEmail.status, 403);
+  const wrongNickname = await importAccount({
+    nickname: "Outro Apelido", email: OWNER_EMAIL, passwordHash, bestPoints: 498,
+  });
+  assert.equal(wrongNickname.status, 403);
+  assert.equal(await store.getAccountByEmail(OWNER_EMAIL), null);
+
+  const importBody = {
+    nickname: "Domfelipe96",
+    email: OWNER_EMAIL,
+    passwordHash,
+    bestPoints: 498,
+    bestMultiplier: 4.98,
+    roundsPlayed: 7,
+    history: [
+      { points: 498, multiplier: 4.98, jumped: true, finishedAt: 1_699_000_000_000 },
+      { points: 0, multiplier: 1.5, jumped: false, finishedAt: 1_699_100_000_000 },
+    ],
+  };
+  const imported = await importAccount(importBody);
   assert.equal(imported.status, 201);
   assert.equal(imported.data.imported, true);
   assert.equal(imported.data.me.bestPoints, 498);
   assert.equal(imported.data.me.role, "player");
 
-  const again = await call("/api/internal/import-account", {
-    method: "POST",
-    headers: bridge,
-    body: { nickname: "Domfelipe96", email: "felipe@teste.local", passwordHash, bestPoints: 1 },
-  });
+  const againBody = { nickname: "Domfelipe96", email: OWNER_EMAIL, passwordHash, bestPoints: 1 };
+  const again = await importAccount(againBody);
   assert.equal(again.status, 200);
   assert.equal(again.data.imported, false);
   assert.equal(again.data.me.bestPoints, 498);
 
+  // Mesma senha do espaço vale no oficial e o hash é regravado como scrypt.
   const login = await call("/api/login", {
     method: "POST",
-    body: { email: "felipe@teste.local", password: "senha-do-espaco-123" },
+    body: { email: OWNER_EMAIL, password: "senha-do-espaco-123" },
   });
   assert.equal(login.status, 200);
   assert.equal(login.data.me.bestPoints, 498);
   assert.equal(login.data.history.length, 2);
-  const stored = await store.getAccountByEmail("felipe@teste.local");
+  const stored = await store.getAccountByEmail(OWNER_EMAIL);
   assert.ok(stored.passwordHash.startsWith("scrypt$"));
+
+  // Código expirado (10 min) não registra; um novo código registra.
+  advance(11 * 60 * 1000);
+  const requestedAgain = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(requestedAgain.status, 200);
+  assert.equal(sentEmails.length, 2);
+  const expiredCode = sentEmails[1].textContent.match(/\b(\d{6})\b/)[1];
+  advance(11 * 60 * 1000);
+  const expiredEnroll = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: otherDevice.publicKey, label: "Outro", code: expiredCode },
+  });
+  assert.equal(expiredEnroll.status, 401);
+
+  const requestedFresh = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(requestedFresh.status, 200);
+  assert.equal(sentEmails.length, 3);
+  const freshCode = sentEmails[2].textContent.match(/\b(\d{6})\b/)[1];
+  const freshEnroll = await call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: otherDevice.publicKey, label: "Outro", code: freshCode },
+  });
+  assert.equal(freshEnroll.status, 201);
 });

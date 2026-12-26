@@ -34,7 +34,11 @@ até 7 dias.
   transacional (Brevo), com chave separada deste projeto, resposta genérica
   sem revelar se o e-mail tem cadastro e limite de tentativas.
 - Gestão somente no espaço do Muse; site oficial e API pública sem
-  acesso de gestor para nenhuma conta.
+  acesso de gestor para nenhuma conta. A ponte interna do espaço usa
+  assinatura Ed25519 de dispositivo registrado (chave privada só no
+  servidor do espaço, registro pela sessão do dono ou código de e-mail
+  de uso único), com janela de tempo e nonce de uso único — nenhum
+  segredo manual compartilhado.
 - Backend com CORS restrito à origem do GitHub Pages, limite de tamanho de
   corpo, limite de tentativas em login/cadastro/recuperação, headers de
   segurança e erros genéricos sem detalhes internos.

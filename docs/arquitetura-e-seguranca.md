@@ -25,10 +25,9 @@ conta e não permite jogar sem cadastro.
 ### Variáveis do Render (somente nomes)
 
 `PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`,
-`FREEAVIATOR_BREVO_API_KEY`, `FREEAVIATOR_BREVO_SENDER_EMAIL` e
-`FREEAVIATOR_SPACE_BRIDGE_SECRET`. Valores
-reais nunca entram neste
-repositório; ver `.env.example`.
+`FREEAVIATOR_BREVO_API_KEY` e `FREEAVIATOR_BREVO_SENDER_EMAIL`. Valores
+reais nunca entram neste repositório; ver `.env.example`. A ponte com o
+espaço do Muse não usa nenhum segredo manual (ver abaixo).
 
 ### Gestão fora do site oficial
 
@@ -43,15 +42,37 @@ usam o mesmo backend e o mesmo banco: um login só, mesmo recorde,
 histórico e ranking nos dois lugares. O servidor do espaço consome esta
 API (autenticação, rodadas, ranking e amigos) e a tela de gestão do
 espaço sincroniza configurações, estatísticas e o zerar ranking por uma
-ponte interna servidor-a-servidor (`/api/internal/*`), protegida por
-segredo compartilhado guardado só em configuração secreta dos dois
-servidores, recusando qualquer pedido vindo de navegador. Sem o segredo
-configurado, a ponte responde 404 como se não existisse. A conta que já
-existia no espaço é migrada uma única vez pela ponte (apelido, e-mail,
-hash da senha, recorde e histórico; nunca a senha em texto), sem
-sobrescrever conta existente, e a mesma senha passa a valer no site
-oficial. O papel de gestor nunca é gravado nem devolvido por esta API:
-ele existe só no espaço, na conta do dono.
+ponte interna servidor-a-servidor (`/api/internal/*`), recusando
+qualquer pedido vindo de navegador (com `Origin`).
+
+A ponte não usa segredo manual: o servidor do espaço gera um par de
+chaves Ed25519 e guarda a chave privada só nele. A chave pública
+(SPKI DER em base64, fingerprint SHA-256 hex do DER) é registrada nesta
+API em `POST /api/space-device/enroll`, autorizado pela sessão do dono
+ou — antes de a conta oficial existir — por um código de 6 dígitos
+enviado ao e-mail do dono (`POST /api/space-device/request-code`, via
+Brevo; hash guardado, validade de 10 minutos, uso único, tentativas e
+pedidos limitados). O registro é idempotente por fingerprint e fica no
+banco oficial (`spaceDevices`), com revogação marcando `revoked` sem
+apagar nada; dispositivo revogado não se registra de novo, o espaço
+gera uma chave nova.
+
+Cada chamada interna é assinada pelo dispositivo (cabeçalhos
+`x-space-device`, `x-space-timestamp`, `x-space-nonce` e
+`x-space-signature`; mensagem
+`METHOD\nPATH\nTIMESTAMP\nNONCE\nSHA256HEX(corpo bruto)`). A API exige
+dispositivo registrado e não revogado, janela de 5 minutos, nonce nunca
+reutilizado (gravado em `spaceNonces`) e assinatura válida. Gestão
+exige assinatura **e** sessão do dono; a importação da conta exige só a
+assinatura, porque a conta pode ainda não existir aqui, e só aceita o
+e-mail/apelido do dono. Qualquer falha na ponte responde 404, como se a
+rota não existisse.
+
+A conta que já existia no espaço é migrada uma única vez pela ponte
+(apelido, e-mail, hash da senha, recorde e histórico; nunca a senha em
+texto), sem sobrescrever conta existente, e a mesma senha passa a valer
+no site oficial. O papel de gestor nunca é gravado nem devolvido por
+esta API: ele existe só no espaço, na conta do dono.
 
 ## Contas e acesso
 

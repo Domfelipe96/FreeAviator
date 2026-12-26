@@ -44,6 +44,47 @@ function sha256(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
 
+function sha256Hex(data) {
+  return crypto.createHash("sha256").update(data).digest("hex");
+}
+
+// Chave pública do dispositivo do espaço: Ed25519 em SPKI DER base64.
+// Devolve a forma canônica (reexportada) e o fingerprint SHA-256 hex do
+// DER, ou null se não for uma chave Ed25519 válida. A chave privada nunca
+// chega a esta API: ela fica só no servidor do espaço.
+function parseSpaceDevicePublicKey(value) {
+  try {
+    const text = String(value || "").trim();
+    if (!text || text.length > 512 || !/^[A-Za-z0-9+/=_-]+$/.test(text)) return null;
+    const der = Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    const keyObject = crypto.createPublicKey({ key: der, format: "der", type: "spki" });
+    if (keyObject.asymmetricKeyType !== "ed25519") return null;
+    const canonicalDer = keyObject.export({ type: "spki", format: "der" });
+    return {
+      publicKey: canonicalDer.toString("base64"),
+      fingerprint: sha256Hex(canonicalDer),
+      keyObject,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function verifySpaceDeviceSignature(publicKeyBase64, message, signatureBase64Url) {
+  try {
+    const parsed = parseSpaceDevicePublicKey(publicKeyBase64);
+    if (!parsed) return false;
+    const signature = Buffer.from(
+      String(signatureBase64Url || "").replace(/-/g, "+").replace(/_/g, "/"),
+      "base64",
+    );
+    if (signature.length !== 64) return false;
+    return crypto.verify(null, Buffer.from(message, "utf8"), parsed.keyObject, signature);
+  } catch {
+    return false;
+  }
+}
+
 function randomToken() {
   return crypto.randomBytes(32).toString("base64url");
 }
@@ -54,4 +95,13 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(left, right);
 }
 
-module.exports = { hashPassword, verifyPassword, sha256, randomToken, safeEqual };
+module.exports = {
+  hashPassword,
+  verifyPassword,
+  sha256,
+  sha256Hex,
+  randomToken,
+  safeEqual,
+  parseSpaceDevicePublicKey,
+  verifySpaceDeviceSignature,
+};
