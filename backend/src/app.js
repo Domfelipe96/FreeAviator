@@ -45,10 +45,17 @@ const BODY_LIMIT = 16 * 1024;
 // nessa rota interna assinada.
 const IMPORT_BODY_LIMIT = 128 * 1024;
 // Dono/gestor: conta única do Felipe. A gestão existe só no espaço do
-// Muse; aqui o e-mail do dono só identifica quem pode registrar o
+// Muse; aqui os e-mails do dono só identificam quem pode registrar o
 // dispositivo do espaço e usar a ponte interna assinada. No site oficial
-// a conta dele é jogador como qualquer outra.
-const OWNER_EMAIL = "gestao@exemplo.test";
+// a conta dele é jogador como qualquer outra. São dois e-mails dele: o
+// principal (conta atual do espaço) e o de gestão dos projetos; sessão
+// de qualquer um dos dois vale como dono. O código de enroll continua
+// sendo enviado somente ao e-mail de gestão.
+const OWNER_MANAGEMENT_EMAIL = "gestao@exemplo.test";
+const OWNER_EMAILS = new Set([
+  OWNER_MANAGEMENT_EMAIL,
+  "principal@exemplo.test",
+]);
 const OWNER_NICKNAME_LOWER = "domfelipe96";
 const SPACE_DEVICE_WINDOW_MS = 5 * 60 * 1000;
 const SPACE_ENROLL_CODE_MS = 10 * 60 * 1000;
@@ -281,11 +288,11 @@ function createApp(options = {}) {
   }
 
   function isOwnerAccount(account) {
-    return Boolean(account) && account.email === OWNER_EMAIL;
+    return Boolean(account) && OWNER_EMAILS.has(String(account.email || "").toLowerCase());
   }
 
   function spaceEnrollCodeHash(code) {
-    return sha256(`${OWNER_EMAIL}:space-device-enroll:${code}`);
+    return sha256(`${OWNER_MANAGEMENT_EMAIL}:space-device-enroll:${code}`);
   }
 
   // Verifica a assinatura do dispositivo do espaço (Ed25519). Mensagem:
@@ -467,8 +474,9 @@ function createApp(options = {}) {
       // Registro do dispositivo do espaço (ponte sem segredo manual).
       // O servidor do espaço gera um par Ed25519 e guarda a chave privada
       // só nele; aqui entra somente a chave pública. O registro exige a
-      // sessão do dono ou, antes de a conta oficial existir (migração),
-      // um código de 6 dígitos enviado ao e-mail do dono. Pedido de
+      // sessão do dono (qualquer um dos dois e-mails dele) ou, antes de a
+      // conta oficial existir (migração), um código de 6 dígitos enviado
+      // somente ao e-mail de gestão. Pedido de
       // navegador (com Origin) é recusado: isto é servidor-a-servidor.
       if (method === "POST" && path === "/api/space-device/request-code") {
         if (req.headers.origin) {
@@ -480,7 +488,7 @@ function createApp(options = {}) {
         if (!recoveryConfigured()) {
           return fail(res, 503, "email_unavailable", "Envio de código temporariamente indisponível.", origin);
         }
-        const latest = await store.getLatestSpaceEnrollCode(OWNER_EMAIL);
+        const latest = await store.getLatestSpaceEnrollCode(OWNER_MANAGEMENT_EMAIL);
         const recentActive = latest && !latest.usedAt && !latest.supersededAt &&
           latest.expiresAt > now() && now() - latest.createdAt < SPACE_ENROLL_CODE_COOLDOWN_MS;
         if (recentActive) {
@@ -488,13 +496,13 @@ function createApp(options = {}) {
           // do dono nem invalidar o código que ele está prestes a usar.
           return send(res, 200, { ok: true, message: "Código enviado ao e-mail do dono." }, origin);
         }
-        if (await store.countSpaceEnrollCodesSince(OWNER_EMAIL, now() - 60 * 60 * 1000) >= 10) {
+        if (await store.countSpaceEnrollCodesSince(OWNER_MANAGEMENT_EMAIL, now() - 60 * 60 * 1000) >= 10) {
           return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
         }
         const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
-        await store.invalidateSpaceEnrollCodes(OWNER_EMAIL, now());
+        await store.invalidateSpaceEnrollCodes(OWNER_MANAGEMENT_EMAIL, now());
         const record = await store.createSpaceEnrollCode({
-          email: OWNER_EMAIL,
+          email: OWNER_MANAGEMENT_EMAIL,
           codeHash: spaceEnrollCodeHash(code),
           attempts: 0,
           createdAt: now(),
@@ -504,7 +512,7 @@ function createApp(options = {}) {
         });
         try {
           await sendBrevoEmail(
-            OWNER_EMAIL,
+            OWNER_MANAGEMENT_EMAIL,
             "FreeAviator: código para conectar o espaço do Muse",
             `Seu código para conectar o espaço do Muse ao FreeAviator é ${code}. Ele vale por 10 minutos e só pode ser usado uma vez. Se não foi você que pediu, ignore este e-mail.`,
           );
@@ -533,7 +541,7 @@ function createApp(options = {}) {
           if (!/^\d{6}$/.test(codeText)) {
             return fail(res, 401, "invalid_code", "Código inválido ou expirado.", origin);
           }
-          const record = await store.getLatestSpaceEnrollCode(OWNER_EMAIL);
+          const record = await store.getLatestSpaceEnrollCode(OWNER_MANAGEMENT_EMAIL);
           const active = record && !record.usedAt && !record.supersededAt &&
             record.expiresAt > now() && (record.attempts || 0) < 5;
           if (!active || !safeEqual(record.codeHash, spaceEnrollCodeHash(codeText))) {
@@ -708,7 +716,7 @@ function createApp(options = {}) {
         // espaço envia apelido, e-mail, hash da senha (nunca a senha),
         // recorde e histórico. Só a assinatura do dispositivo registrado
         // (a conta pode ainda não existir aqui para ter sessão) e só a
-        // conta do dono: e-mail gestor e apelido Domfelipe96.
+        // conta do dono: um dos dois e-mails dele e apelido Domfelipe96.
         // Idempotente e sem sobrescrever: se o e-mail ou apelido já
         // existir aqui, nada muda.
         if (method === "POST" && path === "/api/internal/import-account") {
@@ -719,7 +727,7 @@ function createApp(options = {}) {
           if (!nickname || !email || !hashOk) {
             return fail(res, 400, "invalid_input", "Dados de migração inválidos.", origin);
           }
-          if (email !== OWNER_EMAIL || nickname.toLowerCase() !== OWNER_NICKNAME_LOWER) {
+          if (!OWNER_EMAILS.has(email) || nickname.toLowerCase() !== OWNER_NICKNAME_LOWER) {
             return fail(res, 403, "forbidden", "A migração só aceita a conta do dono.", origin);
           }
           const existing = (await store.getAccountByEmail(email)) ||

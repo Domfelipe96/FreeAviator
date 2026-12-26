@@ -49,8 +49,9 @@ A ponte não usa segredo manual: o servidor do espaço gera um par de
 chaves Ed25519 e guarda a chave privada só nele. A chave pública
 (SPKI DER em base64, fingerprint SHA-256 hex do DER) é registrada nesta
 API em `POST /api/space-device/enroll`, autorizado pela sessão do dono
-ou — antes de a conta oficial existir — por um código de 6 dígitos
-enviado ao e-mail do dono (`POST /api/space-device/request-code`, via
+(qualquer um dos dois e-mails dele: o principal ou o de gestão) ou —
+antes de a conta oficial existir — por um código de 6 dígitos enviado
+somente ao e-mail de gestão (`POST /api/space-device/request-code`, via
 Brevo; hash guardado, validade de 10 minutos, uso único, tentativas e
 pedidos limitados). O registro é idempotente por fingerprint e fica no
 banco oficial (`spaceDevices`), com revogação marcando `revoked` sem
@@ -63,9 +64,10 @@ Cada chamada interna é assinada pelo dispositivo (cabeçalhos
 `METHOD\nPATH\nTIMESTAMP\nNONCE\nSHA256HEX(corpo bruto)`). A API exige
 dispositivo registrado e não revogado, janela de 5 minutos, nonce nunca
 reutilizado (gravado em `spaceNonces`) e assinatura válida. Gestão
-exige assinatura **e** sessão do dono; a importação da conta exige só a
-assinatura, porque a conta pode ainda não existir aqui, e só aceita o
-e-mail/apelido do dono. Qualquer falha na ponte responde 404, como se a
+exige assinatura **e** sessão do dono (um dos dois e-mails dele); a
+importação da conta exige só a assinatura, porque a conta pode ainda
+não existir aqui, e só aceita um dos dois e-mails do dono com o apelido
+dele. Qualquer falha na ponte responde 404, como se a
 rota não existisse.
 
 A conta que já existia no espaço é migrada uma única vez pela ponte

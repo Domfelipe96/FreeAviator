@@ -6,7 +6,8 @@ const crypto = require("node:crypto");
 const { createApp } = require("../src/app");
 const { MemoryStore } = require("../src/store");
 
-const OWNER_EMAIL = "gestao@exemplo.test";
+const OWNER_EMAIL = "gestao@exemplo.test"; // gestão: recebe o código de enroll
+const OWNER_MAIN_EMAIL = "principal@exemplo.test"; // principal: conta atual do espaço
 
 // Dispositivo do espaço como o servidor do espaço faz: par Ed25519,
 // chave pública SPKI DER em base64, fingerprint SHA-256 hex do DER e
@@ -565,4 +566,106 @@ test("enroll por código de e-mail do dono e migração só da conta do dono", a
     body: { publicKey: otherDevice.publicKey, label: "Outro", code: freshCode },
   });
   assert.equal(freshEnroll.status, 201);
+});
+
+test("e-mail principal também é dono: enroll, gestão e importação; código só no de gestão", async (t) => {
+  // Sessão do e-mail principal registra o dispositivo e usa a gestão.
+  const { call, now } = await setup(t);
+  const ownerMain = await register(call, "Domfelipe96", OWNER_MAIN_EMAIL);
+  assert.equal(ownerMain.status, 201);
+  const device = makeDevice();
+  const enrolled = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: ownerMain.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(enrolled.status, 201);
+  assert.equal(enrolled.data.fingerprint, device.fingerprint);
+
+  const managementPath = "/api/internal/management";
+  const management = await call(managementPath, {
+    token: ownerMain.data.token,
+    headers: signedHeaders(device, "GET", managementPath, undefined, now()),
+  });
+  assert.equal(management.status, 200);
+  assert.equal(management.data.accounts.length, 1);
+  assert.equal(management.data.accounts[0].email, OWNER_MAIN_EMAIL);
+
+  const settingsPath = "/api/internal/settings";
+  const settingsBody = { speed: "normal" };
+  const settings = await call(settingsPath, {
+    method: "POST",
+    token: ownerMain.data.token,
+    headers: signedHeaders(device, "POST", settingsPath, settingsBody, now()),
+    body: settingsBody,
+  });
+  assert.equal(settings.status, 200);
+  assert.equal(settings.data.settings.speed, "normal");
+
+  // Importação da conta do espaço com o e-mail principal (base nova):
+  // o código de enroll continua indo só ao e-mail de gestão.
+  const sentEmails = [];
+  const fresh = await setup(t, {
+    env: {
+      FREEAVIATOR_BREVO_API_KEY: "chave-de-teste",
+      FREEAVIATOR_BREVO_SENDER_EMAIL: "remetente@teste.local",
+    },
+    fetchImpl: async (url, options) => {
+      sentEmails.push(JSON.parse(options.body));
+      return { ok: true };
+    },
+  });
+  const freshDevice = makeDevice();
+  const requested = await fresh.call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(requested.status, 200);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].to[0].email, OWNER_EMAIL);
+  const code = sentEmails[0].textContent.match(/\b(\d{6})\b/)[1];
+  const freshEnrolled = await fresh.call("/api/space-device/enroll", {
+    method: "POST",
+    body: { publicKey: freshDevice.publicKey, label: "Espaço do Muse", code },
+  });
+  assert.equal(freshEnrolled.status, 201);
+
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.pbkdf2Sync("senha-do-espaco-123", salt, 210000, 32, "sha256");
+  const passwordHash = `pbkdf2$210000$${salt.toString("base64")}$${hash.toString("base64")}`;
+  const importPath = "/api/internal/import-account";
+  async function importAccount(body) {
+    return fresh.call(importPath, {
+      method: "POST",
+      headers: signedHeaders(freshDevice, "POST", importPath, body, fresh.now()),
+      body,
+    });
+  }
+  const wrongNickname = await importAccount({
+    nickname: "Outro Apelido", email: OWNER_MAIN_EMAIL, passwordHash, bestPoints: 498,
+  });
+  assert.equal(wrongNickname.status, 403);
+  const wrongEmail = await importAccount({
+    nickname: "Domfelipe96", email: "outra@teste.local", passwordHash, bestPoints: 498,
+  });
+  assert.equal(wrongEmail.status, 403);
+  assert.equal(await fresh.store.getAccountByEmail(OWNER_MAIN_EMAIL), null);
+
+  const imported = await importAccount({
+    nickname: "Domfelipe96",
+    email: OWNER_MAIN_EMAIL,
+    passwordHash,
+    bestPoints: 498,
+    bestMultiplier: 4.98,
+    roundsPlayed: 1,
+    history: [{ points: 498, multiplier: 4.98, jumped: true, finishedAt: 1_699_000_000_000 }],
+  });
+  assert.equal(imported.status, 201);
+  assert.equal(imported.data.imported, true);
+  assert.equal(imported.data.me.email, OWNER_MAIN_EMAIL);
+  assert.equal(imported.data.me.bestPoints, 498);
+
+  const login = await fresh.call("/api/login", {
+    method: "POST",
+    body: { email: OWNER_MAIN_EMAIL, password: "senha-do-espaco-123" },
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.me.bestPoints, 498);
 });
