@@ -44,6 +44,20 @@ function sha256(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
 
+// Hash de token/código guardado no banco. Com TOKEN_SECRET dedicado
+// (variável secreta do servidor, nunca derivada da URI do banco), usa
+// HMAC-SHA256: vazar o banco não basta para forjar sessão/código.
+// Sem a variável, cai para SHA-256 simples (compatível com sessões já
+// emitidas); ao configurar/trocar TOKEN_SECRET, sessões e códigos
+// pendentes são invalidados e todo mundo entra de novo.
+function tokenHash(value, secret) {
+  const key = String(secret || "");
+  if (key.length >= 32) {
+    return crypto.createHmac("sha256", key).update(String(value)).digest("hex");
+  }
+  return sha256(value);
+}
+
 function sha256Hex(data) {
   return crypto.createHash("sha256").update(data).digest("hex");
 }
@@ -99,6 +113,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   sha256,
+  tokenHash,
   sha256Hex,
   randomToken,
   safeEqual,

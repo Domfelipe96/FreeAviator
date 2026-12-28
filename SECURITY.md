@@ -29,7 +29,14 @@ até 7 dias.
   vazar, ele é rotacionado imediatamente e o histórico é limpo.
 - Senhas de jogadores nunca em texto puro: hash forte com salt no servidor.
 - Sessões e códigos de recuperação guardados só como hash, com expiração e
-  uso único para o código.
+  uso único para o código. Com `TOKEN_SECRET` dedicado configurado no
+  servidor (nunca derivado da URI do banco), o hash é HMAC-SHA256; sem
+  ele, SHA-256 simples como compatibilidade. Configurar/trocar o segredo
+  invalida sessões e códigos pendentes.
+- Limite de tentativas por IP (último item do `X-Forwarded-For`, o do
+  proxy) e por e-mail em login/recuperação, com respostas genéricas que
+  não revelam se o e-mail tem cadastro. Frontend sem `innerHTML`: dados
+  de usuário entram só via `textContent`.
 - Recuperação de senha por código de 6 dígitos enviado por e-mail
   transacional (Brevo), com chave separada deste projeto, resposta genérica
   sem revelar se o e-mail tem cadastro e limite de tentativas.

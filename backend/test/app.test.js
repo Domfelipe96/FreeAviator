@@ -69,7 +69,7 @@ async function setup(t, options = {}) {
     });
     return { status: response.status, data: await response.json() };
   }
-  return { call, store, advance: (ms) => { clock += ms; }, now: () => clock };
+  return { call, base, store, advance: (ms) => { clock += ms; }, now: () => clock };
 }
 
 async function register(call, nickname, email) {
@@ -690,4 +690,42 @@ test("e-mail principal também é dono: enroll, gestão e importação; código 
   });
   assert.equal(login.status, 200);
   assert.equal(login.data.me.bestPoints, 498);
+});
+
+test("TOKEN_SECRET: sessão guardada como HMAC, login segue funcionando", async (t) => {
+  const secret = "segredo-de-teste-com-mais-de-32-caracteres";
+  const { call, store } = await setup(t, { env: { TOKEN_SECRET: secret } });
+  const created = await register(call, "PilotoHmac", "hmac@exemplo.com");
+  assert.equal(created.status, 201);
+  const token = created.data.token;
+  const plain = crypto.createHash("sha256").update(token).digest("hex");
+  const hmac = crypto.createHmac("sha256", secret).update(token).digest("hex");
+  assert.equal(await store.getSessionByHash(plain), null);
+  assert.ok(await store.getSessionByHash(hmac));
+  const state = await call("/api/state", { token });
+  assert.equal(state.status, 200);
+});
+
+test("rate limit de login por e-mail mesmo trocando o X-Forwarded-For", async (t) => {
+  const { call } = await setup(t);
+  await register(call, "PilotoLimite", "limite@exemplo.com");
+  let last;
+  for (let i = 0; i < 11; i += 1) {
+    last = await call("/api/login", {
+      method: "POST",
+      body: { email: "limite@exemplo.com", password: "senha-errada-123" },
+      headers: { "x-forwarded-for": `203.0.113.${i}, 198.51.100.1` },
+    });
+  }
+  assert.equal(last.status, 429);
+});
+
+test("headers de segurança na API", async (t) => {
+  const { base } = await setup(t);
+  const res = await fetch(`${base}/api/health`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+  assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
+  assert.match(res.headers.get("permissions-policy"), /camera=\(\)/);
 });

@@ -6,6 +6,7 @@ const {
   hashPassword,
   verifyPassword,
   sha256,
+  tokenHash,
   sha256Hex,
   randomToken,
   safeEqual,
@@ -70,6 +71,8 @@ function createApp(options = {}) {
   const allowedOrigins = String(env.ALLOWED_ORIGINS || "https://domfelipe96.github.io")
     .split(",").map((item) => item.trim()).filter(Boolean);
   const rateBuckets = new Map();
+  const tokenSecret = env.TOKEN_SECRET || "";
+  const hashToken = (value) => tokenHash(value, tokenSecret);
 
   function recoveryConfigured() {
     return Boolean(env.FREEAVIATOR_BREVO_API_KEY && env.FREEAVIATOR_BREVO_SENDER_EMAIL);
@@ -89,6 +92,8 @@ function createApp(options = {}) {
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+      "Cross-Origin-Resource-Policy": "same-site",
       "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
       ...(origin ? {
         "Access-Control-Allow-Origin": origin,
@@ -102,9 +107,19 @@ function createApp(options = {}) {
     send(res, status, { ok: false, error: code, message }, origin);
   }
 
+  function rateLimitedKey(key, limit, windowMs) {
+    const current = now();
+    const entries = (rateBuckets.get(key) || []).filter((time) => current - time < windowMs);
+    entries.push(current);
+    rateBuckets.set(key, entries);
+    return entries.length > limit;
+  }
+
   function rateLimited(req, bucket, limit, windowMs) {
-    const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown")
-      .split(",")[0].trim();
+    // Último item do X-Forwarded-For é o acrescentado pelo proxy do
+    // Render; o primeiro pode ser forjado pelo cliente para fugir do limite.
+    const forwarded = String(req.headers["x-forwarded-for"] || "").split(",").map((i) => i.trim()).filter(Boolean);
+    const ip = forwarded.length ? forwarded[forwarded.length - 1] : (req.socket.remoteAddress || "unknown");
     const key = `${bucket}:${ip}`;
     const current = now();
     const entries = (rateBuckets.get(key) || []).filter((time) => current - time < windowMs);
@@ -217,7 +232,7 @@ function createApp(options = {}) {
   async function createSession(accountId) {
     const token = randomToken();
     await store.createSession({
-      tokenHash: sha256(token),
+      tokenHash: hashToken(token),
       accountId,
       createdAt: now(),
       expiresAt: now() + SESSION_MS,
@@ -230,7 +245,7 @@ function createApp(options = {}) {
     if (!header.startsWith("Bearer ")) return null;
     const token = header.slice(7).trim();
     if (!token) return null;
-    const session = await store.getSessionByHash(sha256(token));
+    const session = await store.getSessionByHash(hashToken(token));
     if (!session || session.expiresAt <= now()) return null;
     const account = await store.getAccountById(session.accountId);
     return account ? { account, token } : null;
@@ -342,7 +357,7 @@ function createApp(options = {}) {
   }
 
   function spaceEnrollCodeHash(code) {
-    return sha256(`${OWNER_MANAGEMENT_EMAIL}:space-device-enroll:${code}`);
+    return hashToken(`${OWNER_MANAGEMENT_EMAIL}:space-device-enroll:${code}`);
   }
 
   // Verifica a assinatura do dispositivo do espaço (Ed25519). Mensagem:
@@ -452,6 +467,9 @@ function createApp(options = {}) {
           return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
         }
         const email = cleanEmail(body.email);
+        if (email && rateLimitedKey(`login-email:${sha256(email)}`, 10, 15 * 60 * 1000)) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
         const account = email ? await store.getAccountByEmail(email) : null;
         const passwordOk = account && validPassword(body.password)
           ? await verifyPassword(body.password, account.passwordHash)
@@ -474,13 +492,16 @@ function createApp(options = {}) {
           return fail(res, 503, "recovery_unavailable", "Recuperação de senha temporariamente indisponível.", origin);
         }
         const email = cleanEmail(body.email);
+        if (email && rateLimitedKey(`reset-email:${sha256(email)}`, 3, 15 * 60 * 1000)) {
+          return fail(res, 429, "rate_limited", "Muitas tentativas. Aguarde alguns minutos.", origin);
+        }
         const account = email ? await store.getAccountByEmail(email) : null;
         if (account) {
           const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
           await store.deleteResets(email);
           await store.createReset({
             email,
-            codeHash: sha256(`${email}:${code}`),
+            codeHash: hashToken(`${email}:${code}`),
             attempts: 0,
             createdAt: now(),
             expiresAt: now() + RESET_MS,
@@ -509,7 +530,7 @@ function createApp(options = {}) {
         }
         const reset = await store.getLatestReset(email);
         const invalid = !reset || reset.expiresAt <= now() || reset.attempts >= 5 ||
-          !safeEqual(reset.codeHash, sha256(`${email}:${code}`));
+          !safeEqual(reset.codeHash, hashToken(`${email}:${code}`));
         if (invalid) {
           if (reset && reset.expiresAt > now()) {
             await store.updateReset(reset.id, { attempts: (reset.attempts || 0) + 1 });
@@ -832,7 +853,7 @@ function createApp(options = {}) {
       const { account } = auth;
 
       if (method === "POST" && path === "/api/logout") {
-        await store.deleteSession(sha256(auth.token));
+        await store.deleteSession(hashToken(auth.token));
         return send(res, 200, { ok: true }, origin);
       }
       if (method === "GET" && path === "/api/state") {

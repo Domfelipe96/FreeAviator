@@ -258,10 +258,12 @@ async function enviarFormulario(event, acao, textoEspera = "Aguarde…") {
   }
   const timer = setTimeout(() => {
     if (form.dataset.enviando !== "1") return;
-    espera.innerHTML =
-      '<span class="spinner" aria-hidden="true"></span>' +
+    const spinner = document.createElement("span");
+    spinner.className = "spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    espera.replaceChildren(spinner, document.createTextNode(
       "Acordando o servidor… pode levar alguns segundos na primeira vez. " +
-      "Não precisa tocar de novo. ☕";
+      "Não precisa tocar de novo. ☕"));
     espera.classList.remove("oculto");
   }, 2500);
   try {
