@@ -537,14 +537,28 @@ async function acionarBotao() {
   if (acaoEmAndamento) return;
   acaoEmAndamento = true;
   mostrarMensagem("");
-  $("acao").disabled = true;
+  const botao = $("acao");
+  botao.disabled = true;
+  // Feedback imediato no toque: enquanto o servidor confirma a
+  // decolagem, o botão mostra "Decolando…" e fica desabilitado contra
+  // toque duplo, sem travar a tela.
+  if (!voando) {
+    botao.textContent = "Decolando…";
+    botao.setAttribute("aria-busy", "true");
+  }
   try {
     if (voando) await pular(); else await decolar();
-    if (voando) $("acao").disabled = false;
+    if (voando) botao.disabled = false;
   } catch (error) {
-    $("acao").disabled = false;
+    // Servidor recusou/falhou: volta ao estado Decolar com a mensagem.
+    if (!voando) {
+      botao.textContent = "Decolar";
+      botao.classList.remove("pular");
+    }
+    botao.disabled = false;
     mostrarMensagem(error.message);
   } finally {
+    botao.removeAttribute("aria-busy");
     acaoEmAndamento = false;
   }
 }

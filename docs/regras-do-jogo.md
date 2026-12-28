@@ -29,3 +29,9 @@ Regras definidas pelo Felipe em 24/12/2026.
     login/recuperação, projeto pessoal, sem venda de dados); login/cadastro
     mostram espera amigável enquanto o servidor gratuito acorda, com
     aquecimento em segundo plano ao abrir a página.
+
+14. Uma rodada ativa por conta (27/12/2026): com uma rodada em
+    andamento, nova decolagem é recusada pelo servidor (inclusive toque
+    duplo/concorrência); encerrar a rodada (salto ou queda) libera a
+    próxima. Ao apertar **Decolar**, o botão mostra **Decolando…** na
+    hora, enquanto o servidor confirma o início.

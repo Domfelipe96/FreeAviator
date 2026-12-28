@@ -869,7 +869,10 @@ function createApp(options = {}) {
         const adjust = Math.min(150, Math.max(50, Number(gameSettings.speedAdjustPercent) || 100));
         const speed = (SPEEDS[gameSettings.speed] || SPEEDS.lento) * (adjust / 100);
         const crashMultiplier = drawCrashMultiplier(gameSettings.crashFrequency);
-        const round = await store.createRound({
+        // Uma rodada ativa por conta: se já houver uma em andamento
+        // (inclusive toque duplo/concorrência), recusa com resposta
+        // clara em vez de criar outra. Encerrar libera a próxima.
+        const round = await store.createRoundIfNoActive({
           accountId: account.id,
           status: "active",
           startedAt: now(),
@@ -877,7 +880,11 @@ function createApp(options = {}) {
           crashMultiplier,
           speed,
           pointsPerX: gameSettings.pointsPerX,
-        });
+        }, now());
+        if (!round) {
+          return fail(res, 409, "round_active",
+            "Você já tem uma rodada em andamento. Pule ou aguarde a queda para decolar de novo.", origin);
+        }
         return send(res, 201, {
           ok: true,
           roundId: round.id,

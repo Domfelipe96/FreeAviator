@@ -729,3 +729,55 @@ test("headers de segurança na API", async (t) => {
   assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
   assert.match(res.headers.get("permissions-policy"), /camera=\(\)/);
 });
+
+test("uma rodada ativa por conta: segunda decolagem recusada e liberada após encerrar", async (t) => {
+  const { call, advance } = await setup(t, { crashMultiplierForTest: () => 4 });
+  const created = await register(call, "Piloto Único", "unico@teste.local");
+  const token = created.data.token;
+  const started = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  assert.equal(started.status, 201);
+
+  const second = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  assert.equal(second.status, 409);
+  assert.equal(second.data.error, "round_active");
+
+  // Encerra com salto: a próxima decolagem é liberada normalmente.
+  advance(2000);
+  const jumped = await call("/api/rounds/jump", {
+    method: "POST",
+    body: { roundId: started.data.roundId },
+    token,
+  });
+  assert.equal(jumped.status, 200);
+  const again = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  assert.equal(again.status, 201);
+  assert.notEqual(again.data.roundId, started.data.roundId);
+});
+
+test("concorrência: decolagens simultâneas não criam duas rodadas ativas", async (t) => {
+  const { call, store } = await setup(t, { crashMultiplierForTest: () => 4 });
+  const created = await register(call, "Piloto Duplo", "duplo@teste.local");
+  const token = created.data.token;
+  const results = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      call("/api/rounds/start", { method: "POST", body: {}, token })),
+  );
+  const created201 = results.filter((r) => r.status === 201);
+  const refused = results.filter((r) => r.status === 409 && r.data.error === "round_active");
+  assert.equal(created201.length, 1);
+  assert.equal(refused.length, 4);
+  const active = [...store.rounds.values()].filter((r) => r.status === "active");
+  assert.equal(active.length, 1);
+  assert.equal(active[0].id, created201[0].data.roundId);
+});
+
+test("rodada abandonada além da queda não bloqueia a conta para sempre", async (t) => {
+  const { call, advance } = await setup(t, { crashMultiplierForTest: () => 1.2 });
+  const created = await register(call, "Piloto Sumido", "sumido@teste.local");
+  const token = created.data.token;
+  const started = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  assert.equal(started.status, 201);
+  advance(60_000); // queda já passou e ninguém consultou/pulou
+  const again = await call("/api/rounds/start", { method: "POST", body: {}, token });
+  assert.equal(again.status, 201);
+});

@@ -59,6 +59,31 @@ class MemoryStore {
     this.rounds.set(round.id, round);
     return { ...round };
   }
+  // Uma rodada ativa por conta: a trava (claim) fica na conta e a
+  // checagem+reserva acontecem sem await no meio, então duas chamadas
+  // simultâneas não criam duas rodadas. A trava expira pouco depois da
+  // queda sorteada (+ tolerância do salto), para rodada abandonada não
+  // bloquear a conta para sempre; encerrar a rodada libera na hora.
+  async createRoundIfNoActive(data, nowMs) {
+    const account = this.accounts.get(data.accountId);
+    if (!account) return null;
+    const claim = account.activeRoundClaim;
+    if (claim && claim.expiresAt > nowMs) return null;
+    const round = { id: this.id(), ...data };
+    account.activeRoundClaim = {
+      roundId: round.id,
+      expiresAt: data.startedAt + data.durationMs + 2000,
+    };
+    this.rounds.set(round.id, round);
+    return { ...round };
+  }
+  releaseRoundClaim(accountId, roundId) {
+    const account = this.accounts.get(accountId);
+    if (account && account.activeRoundClaim &&
+        account.activeRoundClaim.roundId === roundId) {
+      account.activeRoundClaim = null;
+    }
+  }
   async getRound(id) { const r = this.rounds.get(id); return r ? { ...r } : null; }
   async updateRound(id, patch) {
     const r = this.rounds.get(id);
@@ -70,6 +95,7 @@ class MemoryStore {
     const r = this.rounds.get(id);
     if (!r || r.status !== "active") return null;
     Object.assign(r, patch);
+    this.releaseRoundClaim(r.accountId, r.id);
     return { ...r };
   }
   async listRounds(accountId, limit = 20) {
@@ -225,6 +251,48 @@ class MongoStore {
     const result = await this.roundsCol.insertOne({ ...data });
     return this.getRound(String(result.insertedId));
   }
+  // Uma rodada ativa por conta (ver MemoryStore): reserva atômica da
+  // trava na conta via findOneAndUpdate condicional — só uma chamada
+  // simultânea vence. A rodada nasce com o id já reservado; se a
+  // inserção falhar, a trava é liberada.
+  async createRoundIfNoActive(data, nowMs) {
+    const accountOid = this.oid(data.accountId);
+    if (!accountOid) return null;
+    const { ObjectId } = require("mongodb");
+    const roundOid = new ObjectId();
+    const claim = {
+      roundId: String(roundOid),
+      expiresAt: data.startedAt + data.durationMs + 2000,
+    };
+    const reserved = await this.accountsCol.findOneAndUpdate(
+      {
+        _id: accountOid,
+        $or: [
+          { activeRoundClaim: { $exists: false } },
+          { activeRoundClaim: null },
+          { "activeRoundClaim.expiresAt": { $lte: nowMs } },
+        ],
+      },
+      { $set: { activeRoundClaim: claim } },
+      { returnDocument: "after" },
+    );
+    if (!reserved) return null;
+    try {
+      await this.roundsCol.insertOne({ _id: roundOid, ...data });
+    } catch (error) {
+      await this.releaseRoundClaim(data.accountId, claim.roundId);
+      throw error;
+    }
+    return this.getRound(claim.roundId);
+  }
+  async releaseRoundClaim(accountId, roundId) {
+    const accountOid = this.oid(accountId);
+    if (!accountOid) return;
+    await this.accountsCol.updateOne(
+      { _id: accountOid, "activeRoundClaim.roundId": roundId },
+      { $set: { activeRoundClaim: null } },
+    );
+  }
   async getRound(id) {
     const oid = this.oid(id);
     return oid ? this.map(await this.roundsCol.findOne({ _id: oid })) : null;
@@ -243,7 +311,9 @@ class MongoStore {
       { $set: patch },
       { returnDocument: "after" },
     );
-    return this.map(result);
+    const finished = this.map(result);
+    if (finished) await this.releaseRoundClaim(finished.accountId, finished.id);
+    return finished;
   }
   async listRounds(accountId, limit = 20) {
     const docs = await this.roundsCol
