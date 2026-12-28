@@ -23,6 +23,51 @@ let consultaQueda = 0;
 let rankingAmigos = false;
 let recordeAnterior = null;
 
+// Mesmo filtro básico do servidor: apelido ofensivo não entra no
+// ranking. Normaliza acentos/caixa/separadores/trocas por números e
+// confere por palavra/início/fim, sem barrar apelido normal nem palavra
+// comum que só contém o trecho ("Computador10").
+const OFFENSIVE_NICKNAME_STEMS = [
+  "puta", "puto", "putaria", "caralho", "porra", "merda", "bosta",
+  "foda", "fodase", "fodao", "cuzao", "cuzinho", "arrombado", "babaca",
+  "otario", "corno", "chifrudo", "viado", "bicha", "traveco", "macaco",
+  "nazi", "hitler", "estupro", "estuprador", "pedofilo", "pedofilia",
+  "fuck", "shit", "bitch", "asshole", "dick", "pussy", "cunt",
+  "nigger", "nigga", "faggot", "retard", "whore", "slut", "rape",
+  "rapist", "pedophile",
+];
+const SAFE_NICKNAME_PREFIXES = [
+  "computador", "disputa", "reputacao", "deputado", "amputado",
+];
+function offensiveNickname(value) {
+  const spaced = String(value || "")
+    .replace(/([a-zà-ÿ])([A-ZÀ-Þ])/g, "$1 $2")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[@4]/g, "a").replace(/0/g, "o").replace(/[1!|]/g, "i")
+    .replace(/3/g, "e").replace(/[5$]/g, "s").replace(/7/g, "t")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+  if (!spaced) return false;
+  const tokens = spaced.split(" ").filter(Boolean);
+  const compact = tokens.join("");
+  const candidates = new Set([...tokens, compact, compact.replace(/(.)\1+/g, "$1")]);
+  for (const token of tokens) candidates.add(token.replace(/(.)\1+/g, "$1"));
+  for (const candidate of candidates) {
+    const core = candidate.replace(/^[0-9]+|[0-9]+$/g, "");
+    if (SAFE_NICKNAME_PREFIXES.some((safe) => core.startsWith(safe))) continue;
+    if (core === "cu" || core === "kkk") return true;
+    for (const stem of OFFENSIVE_NICKNAME_STEMS) {
+      const stemCollapsed = stem.replace(/(.)\1+/g, "$1");
+      if (core === stem || core === stemCollapsed ||
+          core.startsWith(stem) || core.endsWith(stem) ||
+          core.startsWith(stemCollapsed) || core.endsWith(stemCollapsed)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function mostrarMensagem(texto, erro = true) {
   mensagem.textContent = texto;
   mensagem.classList.toggle("oculto", !texto);
@@ -190,10 +235,46 @@ $("abrirRecuperacao").addEventListener("click", () => mostrarAuth("formRecuperar
 document.querySelectorAll(".voltarEntrar").forEach((botao) =>
   botao.addEventListener("click", () => mostrarAuth("formEntrar")));
 
-async function enviarFormulario(event, acao) {
+// Espera amigável: o servidor gratuito pode levar alguns segundos para
+// acordar na primeira vez (cold start). O botão mostra o andamento, o
+// envio duplicado é bloqueado e, se demorar, aparece o aviso com calma —
+// sem travar a tela.
+async function enviarFormulario(event, acao, textoEspera = "Aguarde…") {
   event.preventDefault();
+  const form = event.currentTarget;
+  if (form.dataset.enviando === "1") return;
+  form.dataset.enviando = "1";
+  form.setAttribute("aria-busy", "true");
   mostrarMensagem("");
-  try { await acao(); } catch (error) { mostrarMensagem(error.message); }
+  const botao = form.querySelector('button[type="submit"]');
+  const textoOriginal = botao ? botao.textContent : "";
+  if (botao) { botao.disabled = true; botao.textContent = textoEspera; }
+  let espera = form.querySelector(".esperaServidor");
+  if (!espera) {
+    espera = document.createElement("p");
+    espera.className = "esperaServidor oculto";
+    espera.setAttribute("role", "status");
+    form.append(espera);
+  }
+  const timer = setTimeout(() => {
+    if (form.dataset.enviando !== "1") return;
+    espera.innerHTML =
+      '<span class="spinner" aria-hidden="true"></span>' +
+      "Acordando o servidor… pode levar alguns segundos na primeira vez. " +
+      "Não precisa tocar de novo. ☕";
+    espera.classList.remove("oculto");
+  }, 2500);
+  try {
+    await acao();
+  } catch (error) {
+    mostrarMensagem(error.message);
+  } finally {
+    clearTimeout(timer);
+    delete form.dataset.enviando;
+    form.removeAttribute("aria-busy");
+    espera.classList.add("oculto");
+    if (botao) { botao.disabled = false; botao.textContent = textoOriginal; }
+  }
 }
 
 $("formEntrar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
@@ -202,9 +283,12 @@ $("formEntrar").addEventListener("submit", (event) => enviarFormulario(event, as
     body: { email: $("entrarEmail").value, password: $("entrarSenha").value },
   }));
   mostrarMensagem(`Bem-vindo de volta, ${estado.me.nickname}!`, false);
-}));
+}, "Entrando…"));
 
 $("formCriar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
+  if (offensiveNickname($("criarApelido").value)) {
+    throw new Error("Esse apelido não pode aparecer no ranking. Escolha outro apelido, por favor. 🙂");
+  }
   if ($("criarSenha").value !== $("criarSenhaConfirmacao").value) {
     throw new Error("As senhas não conferem.");
   }
@@ -217,7 +301,7 @@ $("formCriar").addEventListener("submit", (event) => enviarFormulario(event, asy
     },
   }));
   mostrarMensagem(`Conta criada. Boa decolagem, ${estado.me.nickname}!`, false);
-}));
+}, "Criando conta…"));
 
 let emailRecuperacao = "";
 $("formRecuperar").addEventListener("submit", (event) => enviarFormulario(event, async () => {
@@ -228,7 +312,7 @@ $("formRecuperar").addEventListener("submit", (event) => enviarFormulario(event,
   });
   mostrarAuth("formNovaSenha");
   mostrarMensagem(data.message, false);
-}));
+}, "Enviando código…"));
 
 $("formNovaSenha").addEventListener("submit", (event) => enviarFormulario(event, async () => {
   if ($("novaSenha").value !== $("novaSenhaConfirmacao").value) {
@@ -244,7 +328,7 @@ $("formNovaSenha").addEventListener("submit", (event) => enviarFormulario(event,
   });
   mostrarAuth("formEntrar");
   mostrarMensagem(data.message, false);
-}));
+}, "Redefinindo…"));
 
 document.querySelectorAll("[data-tab]").forEach((aba) => {
   aba.addEventListener("click", () => {
@@ -468,7 +552,16 @@ $("acao").addEventListener("pointerdown", (event) => {
   acionarBotao();
 });
 
+// Acorda o servidor gratuito em segundo plano assim que a página abre,
+// enquanto a pessoa lê e digita — o login/cadastro não paga o cold
+// start inteiro no envio. A tela aparece na hora, sem esperar isto.
+function aquecerServidor() {
+  if (!API_CONFIGURED) return;
+  fetch(`${API_URL}/api/health`).catch(() => { /* o envio mostra o erro, se houver */ });
+}
+
 async function iniciar() {
+  aquecerServidor();
   if (!API_CONFIGURED) {
     avisoApi.textContent =
       "Cadastro sendo ativado: o servidor do jogo ainda está sendo ligado. " +

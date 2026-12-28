@@ -23,3 +23,9 @@ Regras definidas pelo Felipe em 24/12/2026.
     oficial não há acesso de gestor.
 12. Login e cadastro antes do jogo, com recuperação de senha por código
     enviado por e-mail. Ranking, histórico e recorde ligados à conta.
+13. Divulgação pública (27/12/2026): apelido ofensivo é recusado no
+    cadastro (cliente e servidor); aviso curto de privacidade no cadastro
+    e no rodapé (apelido público no ranking, e-mail só para
+    login/recuperação, projeto pessoal, sem venda de dados); login/cadastro
+    mostram espera amigável enquanto o servidor gratuito acorda, com
+    aquecimento em segundo plano ao abrir a página.

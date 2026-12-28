@@ -144,6 +144,56 @@ function createApp(options = {}) {
     const nickname = String(value || "").trim().replace(/\s+/g, " ");
     return /^[\p{L}\p{N}][\p{L}\p{N} _.-]{2,23}$/u.test(nickname) ? nickname : null;
   }
+  // Filtro básico de apelidos ofensivos (o apelido aparece no ranking
+  // público). Normaliza acentos, caixa, separadores, camelCase e trocas
+  // comuns de letras por números/símbolos (ex.: "p.u.t.4", "F0d4-se").
+  // A checagem é por palavra/início/fim, para não barrar apelidos normais
+  // nem palavras comuns que só contêm o trecho (ex.: "Computador10",
+  // "DisputaFC", "PilotoAzul").
+  const OFFENSIVE_NICKNAME_STEMS = [
+    "puta", "puto", "putaria", "caralho", "porra", "merda", "bosta",
+    "foda", "fodase", "fodao", "cuzao", "cuzinho", "arrombado", "babaca",
+    "otario", "corno", "chifrudo", "viado", "bicha", "traveco", "macaco",
+    "nazi", "hitler", "estupro", "estuprador", "pedofilo", "pedofilia",
+    "fuck", "shit", "bitch", "asshole", "dick", "pussy", "cunt",
+    "nigger", "nigga", "faggot", "retard", "whore", "slut", "rape",
+    "rapist", "pedophile",
+  ];
+  function normalizeNicknameForFilter(value) {
+    return String(value || "")
+      .replace(/([a-zà-ÿ])([A-ZÀ-Þ])/g, "$1 $2")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[@4]/g, "a").replace(/0/g, "o").replace(/[1!|]/g, "i")
+      .replace(/3/g, "e").replace(/[5$]/g, "s").replace(/7/g, "t")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  const SAFE_NICKNAME_PREFIXES = [
+    "computador", "disputa", "reputacao", "deputado", "amputado",
+  ];
+  function offensiveNickname(value) {
+    const spaced = normalizeNicknameForFilter(value);
+    if (!spaced) return false;
+    const tokens = spaced.split(" ").filter(Boolean);
+    const compact = tokens.join("");
+    const collapsed = compact.replace(/(.)\1+/g, "$1");
+    const candidates = new Set([...tokens, compact, collapsed]);
+    for (const token of tokens) candidates.add(token.replace(/(.)\1+/g, "$1"));
+    for (const candidate of candidates) {
+      const core = candidate.replace(/^[0-9]+|[0-9]+$/g, "");
+      if (SAFE_NICKNAME_PREFIXES.some((safe) => core.startsWith(safe))) continue;
+      if (core === "cu" || core === "kkk") return true;
+      for (const stem of OFFENSIVE_NICKNAME_STEMS) {
+        const stemCollapsed = stem.replace(/(.)\1+/g, "$1");
+        if (core === stem || core === stemCollapsed ||
+            core.startsWith(stem) || core.endsWith(stem) ||
+            core.startsWith(stemCollapsed) || core.endsWith(stemCollapsed)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
   function cleanEmail(value) {
     const email = String(value || "").trim().toLowerCase();
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 254 ? email : null;
@@ -370,6 +420,10 @@ function createApp(options = {}) {
         const email = cleanEmail(body.email);
         if (!nickname || !email || !validPassword(body.password)) {
           return fail(res, 400, "invalid_input", "Confira apelido, e-mail e senha (mínimo de 8 caracteres).", origin);
+        }
+        if (offensiveNickname(nickname)) {
+          return fail(res, 400, "nickname_not_allowed",
+            "Esse apelido não pode aparecer no ranking. Escolha outro apelido, por favor. 🙂", origin);
         }
         if (await store.getAccountByEmail(email)) {
           return fail(res, 409, "email_taken", "Este e-mail já possui cadastro.", origin);

@@ -308,5 +308,41 @@ body {
 }
 .contas p { padding: 9px 0; border-bottom: 1px solid #26262e; overflow-wrap: anywhere; }
 
+/* Divulgação pública: espera amigável e privacidade */
+.esperaServidor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #38bdf8;
+  border-radius: 16px;
+  background: #0b0b0f;
+  color: #e0f2fe;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.spinner {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid #26262e;
+  border-top-color: #38bdf8;
+  animation: girar .8s linear infinite;
+}
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
+.privacidade {
+  margin: 0;
+  color: #9a9aa3;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 footer { margin-top: 24px; text-align: center; color: #9a9aa3; font-size: 14px; }
 footer a { color: #ffb020; }

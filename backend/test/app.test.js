@@ -106,6 +106,28 @@ test("cadastro, login certo e errado, duplicidade de e-mail e apelido", async (t
   assert.ok(right.data.token);
 });
 
+test("apelido ofensivo é recusado e apelido normal entra", async (t) => {
+  const { call, advance } = await setup(t);
+  const ofensivos = [
+    "Puta10", "p.u.t.a", "F0d4-se", "ViadoFC", "Cuzão", "puuuta",
+    "Caralho10", "FuckYou", "NaziFC", "xMerda",
+  ];
+  for (const [i, nickname] of ofensivos.entries()) {
+    const res = await register(call, nickname, `ofensivo${i}@teste.local`);
+    assert.equal(res.status, 400, nickname);
+    assert.equal(res.data.error, "nickname_not_allowed", nickname);
+    assert.match(res.data.message, /Escolha outro apelido/);
+  }
+  advance(16 * 60 * 1000); // sai da janela do limite de cadastros
+  // Normais e palavras comuns que só contêm o trecho.
+  for (const [i, nickname] of ["PilotoAzul", "Domfelipe96", "Computador10", "DisputaFC", "FielTorcedor"].entries()) {
+    const created = await register(call, nickname, `normal${i}@teste.local`);
+    assert.equal(created.status, 201, nickname);
+    assert.equal(created.data.me.nickname, nickname);
+    assert.equal(created.data.me.role, "player");
+  }
+});
+
 test("somente logado joga; pulo antes da queda garante pontos e entra no ranking", async (t) => {
   const { call, advance } = await setup(t, { crashMultiplierForTest: () => 4 });
   const anonymous = await call("/api/rounds/start", { method: "POST", body: {} });
