@@ -24,8 +24,10 @@ conta e não permite jogar sem cadastro.
 
 ### Variáveis do Render (somente nomes)
 
-`PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`,
-`FREEAVIATOR_BREVO_API_KEY` e `FREEAVIATOR_BREVO_SENDER_EMAIL`. Valores
+`PORT`, `MONGODB_URI`, `MONGODB_DB`, `ALLOWED_ORIGINS`, `TOKEN_SECRET`,
+`OWNER_EMAILS` (e-mails do dono separados por vírgula, o primeiro é o de
+gestão; sem ela ninguém é reconhecido como dono), `FREEAVIATOR_BREVO_API_KEY`
+e `FREEAVIATOR_BREVO_SENDER_EMAIL`. Valores
 reais nunca entram neste repositório; ver `.env.example`. A ponte com o
 espaço do Muse não usa nenhum segredo manual (ver abaixo).
 

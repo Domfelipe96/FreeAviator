@@ -46,6 +46,8 @@ centralizada em `config.js`.
   MongoDB; o resto usa a biblioteca padrão do Node.
 - Nenhum segredo neste repositório: senhas, chaves de API e tokens ficam
   somente em configuração secreta do servidor (ver `.env.example`).
+- E-mails do dono também só no servidor, na variável `OWNER_EMAILS`
+  (separados por vírgula, primeiro = gestão); sem ela, ninguém é dono.
 - Senhas de jogadores guardadas só como hash com salt no servidor; sessões e
   códigos de recuperação também só como hash, com expiração.
 - Queda da rodada sorteada e validada no servidor, sem revelar ao cliente

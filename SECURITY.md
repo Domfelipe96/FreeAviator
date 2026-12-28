@@ -40,6 +40,10 @@ até 7 dias.
 - Recuperação de senha por código de 6 dígitos enviado por e-mail
   transacional (Brevo), com chave separada deste projeto, resposta genérica
   sem revelar se o e-mail tem cadastro e limite de tentativas.
+- E-mails pessoais do dono nunca no código deste repositório público:
+  vivem somente na variável de ambiente `OWNER_EMAILS` do servidor
+  (lista separada por vírgula, primeiro = gestão). Sem a variável,
+  ninguém é reconhecido como dono (fail-closed).
 - Gestão somente no espaço do Muse; site oficial e API pública sem
   acesso de gestor para nenhuma conta. A ponte interna do espaço usa
   assinatura Ed25519 de dispositivo registrado (chave privada só no

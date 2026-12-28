@@ -6,8 +6,8 @@ const crypto = require("node:crypto");
 const { createApp } = require("../src/app");
 const { MemoryStore } = require("../src/store");
 
-const OWNER_EMAIL = "gestao@exemplo.test"; // gestão: recebe o código de enroll
-const OWNER_MAIN_EMAIL = "principal@exemplo.test"; // principal: conta atual do espaço
+const OWNER_EMAIL = "dono@exemplo.test"; // gestão fictício: recebe o código de enroll
+const OWNER_MAIN_EMAIL = "principal@exemplo.test"; // principal fictício
 
 // Dispositivo do espaço como o servidor do espaço faz: par Ed25519,
 // chave pública SPKI DER em base64, fingerprint SHA-256 hex do DER e
@@ -48,6 +48,8 @@ async function setup(t, options = {}) {
     store,
     env: {
       ALLOWED_ORIGINS: "https://domfelipe96.github.io",
+      // Dono fictício via ambiente, como no Render (gestão primeiro).
+      OWNER_EMAILS: `${OWNER_EMAIL}, ${OWNER_MAIN_EMAIL}`,
       ...(options.env || {}),
     },
     now: () => clock,
@@ -195,7 +197,7 @@ test("salto apertado antes da queda conta mesmo chegando depois pela rede", asyn
 
 test("site oficial sem gestor: rotas de gestão não existem", async (t) => {
   const { call } = await setup(t);
-  const owner = await register(call, "Felipe Jogador", "gestao@exemplo.test");
+  const owner = await register(call, "Felipe Jogador", OWNER_EMAIL);
   assert.equal(owner.data.me.role, "player");
   for (const [path, method] of [
     ["/api/manager/overview", "GET"],
@@ -780,4 +782,49 @@ test("rodada abandonada além da queda não bloqueia a conta para sempre", async
   advance(60_000); // queda já passou e ninguém consultou/pulou
   const again = await call("/api/rounds/start", { method: "POST", body: {}, token });
   assert.equal(again.status, 201);
+});
+
+test("OWNER_EMAILS do ambiente reconhece o dono, normalizando caixa e espaços", async (t) => {
+  const { call } = await setup(t, {
+    env: { OWNER_EMAILS: `  ${OWNER_EMAIL.toUpperCase()} , ${OWNER_MAIN_EMAIL}  ` },
+  });
+  const owner = await register(call, "Domfelipe96", OWNER_EMAIL);
+  assert.equal(owner.status, 201);
+  const device = makeDevice();
+  const enrolled = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: owner.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(enrolled.status, 201);
+});
+
+test("sem OWNER_EMAILS ninguém é dono (fail-closed) e o jogo comum segue normal", async (t) => {
+  const { call } = await setup(t, { env: { OWNER_EMAILS: "" } });
+  const wouldBeOwner = await register(call, "Domfelipe96", OWNER_EMAIL);
+  assert.equal(wouldBeOwner.status, 201);
+  assert.equal(wouldBeOwner.data.me.role, "player");
+
+  const device = makeDevice();
+  const enroll = await call("/api/space-device/enroll", {
+    method: "POST",
+    token: wouldBeOwner.data.token,
+    body: { publicKey: device.publicKey, label: "Espaço do Muse" },
+  });
+  assert.equal(enroll.status, 403);
+
+  const code = await call("/api/space-device/request-code", { method: "POST", body: {} });
+  assert.equal(code.status, 503);
+
+  const login = await call("/api/login", {
+    method: "POST",
+    body: { email: OWNER_EMAIL, password: "senha-de-teste-123" },
+  });
+  assert.equal(login.status, 200);
+  const started = await call("/api/rounds/start", {
+    method: "POST",
+    body: {},
+    token: login.data.token,
+  });
+  assert.equal(started.status, 201);
 });
