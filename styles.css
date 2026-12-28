@@ -343,6 +343,18 @@ body {
   font-weight: 600;
   line-height: 1.5;
 }
+.faixaDemonstrativo {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border: 1px solid #ffb020;
+  border-radius: 16px;
+  background: #0b0b0f;
+  color: #fde68a;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.faixaDemonstrativo strong { color: #ffb020; }
 
 footer { margin-top: 24px; text-align: center; color: #9a9aa3; font-size: 14px; }
 footer a { color: #ffb020; }
